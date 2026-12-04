@@ -1,0 +1,30 @@
+services:
+  sourcegit-remote:
+    build:
+      context: .
+      args:
+        # 网络受限时可使用这些镜像；默认走上游
+        GOPROXY: https://goproxy.cn,direct
+        APK_MIRROR: https://mirrors.aliyun.com
+    image: sourcegit-remote:latest
+    container_name: sourcegit-remote
+    # 使用默认 bridge，避免 compose 自建网络在本环境创建 netns 失败
+    network_mode: bridge
+    ports:
+      - "8000:8080"
+    # /root/codes 为 FUSE 软链，非 root 用户访问会报 Bad address，临时以 root 运行
+    user: "0:0"
+    volumes:
+      - /root/codes:/repos
+      - sourcegit-remote-data:/data
+    environment:
+      SG_DATA_DIR: /data
+      # 公网部署请务必设置访问密码并置于 HTTPS 反向代理之后
+      # SG_PASSWORD: change-me
+      # SG_ENCRYPTION_KEY: <32字节随机密钥>
+    restart: unless-stopped
+
+volumes:
+  sourcegit-remote-data:
+    # 使用已存在的卷，名称不加项目前缀
+    external: true
