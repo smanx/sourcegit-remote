@@ -1,5 +1,7 @@
 # SourceGit Remote
 
+[English](README_EN.md) | 简体中文
+
 基于 [SourceGit](https://github.com/sourcegit-org/sourcegit) 功能设计重写的 B/S 架构 Git 客户端：Go 单二进制后端 + React 前端 + Docker 部署。
 
 > **工作区模型**：本应用是 Git 操作面板，不是 Web IDE。工作区通过挂载卷共享给宿主机，请用本地编辑器修改代码，在浏览器中执行 Git 操作。
@@ -86,7 +88,6 @@ internal/api/        # HTTP 路由与处理器
 internal/git/        # CLI Wrapper：安全配置注入、参数校验、porcelain 解析
 internal/model/      # 数据结构
 internal/store/      # 仓库注册、加密凭据、设置（JSON 持久化）
-internal/api/webdist # 占位（实际前端产物在 webembed/dist）
 web/                 # React + Vite 前端源码
 webembed/dist/       # 前端构建产物（go:embed）
 docker/              # 容器入口脚本
