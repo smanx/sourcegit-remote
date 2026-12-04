@@ -1,0 +1,207 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（留空则自动生成 dev-YYYYMMDD-HHMM）'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  APP_NAME: sourcegit-remote
+
+jobs:
+  # 构建前端产物（供所有平台复用）
+  build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build frontend
+        run: |
+          cd web
+          npm ci
+          npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: webembed/dist/
+          retention-days: 1
+
+  # 构建三端二进制（Windows / Linux / macOS，各含 amd64 与 arm64）
+  build-binaries:
+    needs: build-web
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            arch: amd64
+            artifact: linux-amd64
+          - os: linux
+            arch: arm64
+            artifact: linux-arm64
+          - os: windows
+            arch: amd64
+            artifact: windows-amd64
+          - os: windows
+            arch: arm64
+            artifact: windows-arm64
+          - os: darwin
+            arch: amd64
+            artifact: macos-amd64
+          - os: darwin
+            arch: arm64
+            artifact: macos-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: webembed/dist/
+
+      - name: Build binary
+        env:
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: '0'
+        run: |
+          binary="${APP_NAME}"
+          if [ "$GOOS" = "windows" ]; then binary="${binary}.exe"; fi
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w" -o "dist/${binary}" ./cmd/server
+          cd dist
+          if [ "$GOOS" = "windows" ]; then
+            zip -q "${APP_NAME}-${{ matrix.artifact }}.zip" "${binary}"
+          else
+            tar -czf "${APP_NAME}-${{ matrix.artifact }}.tar.gz" "${binary}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.artifact }}
+          path: dist/*
+          retention-days: 1
+
+  # 构建并推送 Docker 镜像到 GHCR
+  build-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then
+            echo "value=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=dev-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ env.APP_NAME }}:${{ steps.ver.outputs.value }}
+            ghcr.io/${{ github.repository_owner }}/${{ env.APP_NAME }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # 创建 Release / Pre-release 并上传产物
+  release:
+    needs: [build-binaries, build-docker]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then
+            echo "value=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=dev-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts/
+
+      - name: Flatten artifacts
+        run: |
+          mkdir -p release-assets
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release-assets/ \;
+          ls -lh release-assets/
+
+      - name: Create checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.value }}
+          name: ${{ steps.ver.outputs.value }}
+          prerelease: ${{ github.event_name == 'workflow_dispatch' }}
+          generate_release_notes: true
+          files: |
+            release-assets/*
+          body: |
+            ## SourceGit Remote ${{ steps.ver.outputs.value }}
+
+            ${{ github.event_name == 'workflow_dispatch' && '> ⚠️ This is a pre-release built from manual trigger.' || '> ✅ Release built from tag push.' }}
+
+            ### Docker
+            ```
+            docker pull ghcr.io/${{ github.repository_owner }}/${{ env.APP_NAME }}:${{ steps.ver.outputs.value }}
+            ```
+
+            ### Binaries
+            | Platform | File |
+            | -------- | ---- |
+            | Linux amd64 | `sourcegit-remote-linux-amd64.tar.gz` |
+            | Linux arm64 | `sourcegit-remote-linux-arm64.tar.gz` |
+            | Windows amd64 | `sourcegit-remote-windows-amd64.zip` |
+            | Windows arm64 | `sourcegit-remote-windows-arm64.zip` |
+            | macOS amd64 | `sourcegit-remote-macos-amd64.tar.gz` |
+            | macOS arm64 | `sourcegit-remote-macos-arm64.tar.gz` |
