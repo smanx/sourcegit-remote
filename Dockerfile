@@ -18,13 +18,14 @@ RUN CGO_ENABLED=0 go build -o /out/server ./cmd/server
 # Stage 3: 运行
 FROM alpine:3.20
 RUN apk add --no-cache git git-lfs openssh-client gnupg ca-certificates tini \
- && addgroup -S sg && adduser -S -G sg -h /home/sg sg \
- && mkdir -p /home/sg && chown -R sg:sg /home/sg
+  && addgroup -S sg && adduser -S -G sg -h /home/sg sg \
+  && mkdir -p /home/sg /data /repos && chown -R sg:sg /home/sg /data /repos
 COPY --from=go-builder /out/server /server
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /server /entrypoint.sh
 USER sg
 ENV HOME=/home/sg
+ENV SG_DATA_DIR=/data
 VOLUME /repos
 VOLUME /data
 EXPOSE 8080
