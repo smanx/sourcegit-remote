@@ -161,9 +161,13 @@ jobs:
             echo "value=dev-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
           fi
 
+      # 仅下载二进制产物，避免拉取 docker/build-push-action 自动生成的
+      # *.dockerbuild 缓存 artifact（它会偶发导致下载重试 5 次后失败）
       - uses: actions/download-artifact@v4
         with:
+          pattern: bin-*
           path: artifacts/
+          merge-multiple: false
 
       - name: Flatten artifacts
         run: |
