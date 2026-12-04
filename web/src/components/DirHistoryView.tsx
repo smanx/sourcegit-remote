@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { Empty, formatTime, shortSha, useToast } from './common'
+import ContextMenu, { openMenu, type MenuItem } from './ContextMenu'
 import type { Commit, Repo } from '../types'
 
 // 复用 HistoryView 内的头像实现
@@ -17,11 +18,48 @@ export default function DirHistoryView({ repo, dir }: Props) {
   const toast = useToast()
   const [commits, setCommits] = useState<Commit[]>([])
   const [loading, setLoading] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
 
-  useEffect(() => {
+  const load = () => {
     setLoading(true)
     api.dirHistory(repo.id, dir).then(setCommits).catch(toast.error).finally(() => setLoading(false))
-  }, [repo.id, dir, toast])
+  }
+  useEffect(() => { load() }, [repo.id, dir])
+
+  const run = async (fn: () => Promise<unknown>, msg?: string) => {
+    try { await fn(); if (msg) toast.push(msg, 'success'); load() }
+    catch (e) { toast.error(e) }
+  }
+
+  const commitMenu = (c: Commit): MenuItem[] => [
+    { label: '检出此提交 (detached)', icon: 'Detached', run: () => run(() => api.checkoutDetach(repo.id, c.sha), '已检出') },
+    { label: '新建分支...', icon: 'Branch.Add', run: () => {
+      const n = prompt('分支名')
+      if (n) run(() => api.createBranch(repo.id, n, c.sha, false), '已创建')
+    } },
+    { label: '新建标签...', icon: 'Tag', run: () => {
+      const n = prompt('标签名')
+      if (n) run(() => api.createTag(repo.id, n, c.sha), '已创建')
+    } },
+    { label: 'Cherry-Pick', icon: 'CherryPick', run: () => run(() => api.cherryPick(repo.id, c.sha), '已挑拣') },
+    { separator: true },
+    { label: '另存为补丁...', icon: 'Save', run: () => {
+      const p = prompt('补丁文件路径', `commit-${c.sha.slice(0, 10)}.patch`)
+      if (p) run(() => api.formatPatch(repo.id, c.sha, p), '已保存')
+    } },
+    { label: '存档(archive)...', icon: 'Archive', run: () => {
+      const p = prompt('归档文件路径', `archive-${c.sha.slice(0, 10)}.zip`)
+      if (p) run(() => api.archive(repo.id, c.sha, p, 'zip'), '已归档')
+    } },
+    { separator: true },
+    { label: '复制', icon: 'Copy', submenu: [
+      { label: 'SHA - 主题', run: () => navigator.clipboard?.writeText(`${c.sha.slice(0, 10)} - ${c.subject}`) },
+      { label: 'SHA', icon: 'Hash', run: () => navigator.clipboard?.writeText(c.sha) },
+      { label: '主题', icon: 'Subject', run: () => navigator.clipboard?.writeText(c.subject) },
+      { label: '提交信息', icon: 'Message', run: () => navigator.clipboard?.writeText(`${c.subject}\n\n${c.body || ''}`) },
+      { label: '作者', icon: 'User', run: () => navigator.clipboard?.writeText(`${c.author.name} <${c.author.email}>`) },
+    ] },
+  ]
 
   return (
     <div className="content">
@@ -30,11 +68,12 @@ export default function DirHistoryView({ repo, dir }: Props) {
         <span className="mono">{dir || '/'}</span>
         <span className="badge">{commits.length}</span>
       </div>
-      <div className="list">
+      <div className="list" onContextMenu={e => { if (e.target === e.currentTarget) toast.push('右键提交可打开操作菜单', 'info') }}>
         {loading && <div className="loading">加载中…</div>}
         {!loading && commits.length === 0 && <Empty text="该目录没有提交历史" />}
         {commits.map(c => (
-          <div key={c.sha} className="filehist-row" style={{ padding: '6px 10px', borderBottom: '1px solid var(--border0)' }}>
+          <div key={c.sha} className="filehist-row" style={{ padding: '6px 10px', borderBottom: '1px solid var(--border0)' }}
+            onContextMenu={e => openMenu(e, setMenu, commitMenu(c))}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <AvatarLocal name={c.author.name} />
               <span className="col">{c.author.name}</span>
@@ -45,6 +84,7 @@ export default function DirHistoryView({ repo, dir }: Props) {
           </div>
         ))}
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

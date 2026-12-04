@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import Icon from '../icons'
-import { Field, useToast } from './common'
+import { useToast } from './common'
+import ContextMenu, { openMenu, type MenuItem } from './ContextMenu'
 
 interface Props {
   initialPath?: string
@@ -24,6 +25,7 @@ export default function PathBrowser({ initialPath, onSelect, onClose }: Props) {
   const [parent, setParent] = useState('')
   const [items, setItems] = useState<FsItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
 
   const browse = async (path: string) => {
     setLoading(true)
@@ -37,6 +39,21 @@ export default function PathBrowser({ initialPath, onSelect, onClose }: Props) {
   }
 
   useEffect(() => { browse(initialPath || '') }, [initialPath])
+
+  const itemMenu = (it: FsItem): MenuItem[] => [
+    ...(it.dir ? [{ label: '进入目录', icon: 'Folder.Open', run: () => browse(it.path) }] : []),
+    { label: '选择此路径', icon: 'Check', run: () => onSelect(it.path) },
+    { separator: true },
+    { label: '复制路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(it.path) },
+    { label: '复制名称', icon: 'Copy', run: () => navigator.clipboard?.writeText(it.name) },
+  ]
+
+  const blankMenu = (): MenuItem[] => [
+    { label: '刷新', icon: 'AutoFetch', run: () => browse(current) },
+    { label: '选择当前路径', icon: 'Check', disabled: !current, run: () => onSelect(current) },
+    { separator: true },
+    { label: '复制当前路径', icon: 'Copy', disabled: !current, run: () => navigator.clipboard?.writeText(current) },
+  ]
 
   return (
     <div className="path-browser">
@@ -55,11 +72,12 @@ export default function PathBrowser({ initialPath, onSelect, onClose }: Props) {
         <button className="btn sm" onClick={() => browse('')}>根目录</button>
       </div>
 
-      <div className="path-browser-list">
+      <div className="path-browser-list" onContextMenu={e => { if (e.target === e.currentTarget) openMenu(e, setMenu, blankMenu()) }}>
         {loading && <div className="loading">加载中…</div>}
         {!loading && items.length === 0 && <div className="empty">此目录为空或不可访问</div>}
         {items.map(it => (
-          <div key={it.path} className={`row ${it.repo ? 'repo-hit' : ''}`} onDoubleClick={() => browse(it.path)}>
+          <div key={it.path} className={`row ${it.repo ? 'repo-hit' : ''}`} onDoubleClick={() => browse(it.path)}
+            onContextMenu={e => openMenu(e, setMenu, itemMenu(it))}>
             <Icon name={it.repo ? 'Folder.Open' : it.dir ? 'Folder' : 'File'} size={14}
               className={it.repo ? 'green' : it.dir ? 'yellow' : 'dim'} />
             <span className="col mono" title={it.path}>{it.name}</span>
@@ -75,6 +93,8 @@ export default function PathBrowser({ initialPath, onSelect, onClose }: Props) {
         <button className="btn" onClick={onClose}>取消</button>
         <button className="btn primary" disabled={!input.trim()} onClick={() => onSelect(input.trim())}>选择此路径</button>
       </div>
+
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

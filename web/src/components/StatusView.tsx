@@ -157,11 +157,23 @@ export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenB
     }
 
     const ext = e.path.includes('.') ? e.path.slice(e.path.lastIndexOf('.')) : ''
+    const dir = e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/')) : ''
     items.push(
       { separator: true },
-      { label: ext ? `Git Ignore 子菜单（${ext}）` : 'Git Ignore', icon: 'GitIgnore', submenu: ext ? [
-        { label: `忽略所有 *${ext} 文件`, run: () => toast.push('需编辑 .gitignore', 'info') },
-      ] : [{ label: '忽略此文件', run: () => toast.push('需编辑 .gitignore', 'info') }] },
+      { label: 'Git Ignore', icon: 'GitIgnore', submenu: [
+        { label: '忽略此文件', run: () => toast.push('请编辑 .gitignore 添加此文件', 'info') },
+        ...(ext ? [
+          { label: `忽略所有 *${ext} 文件`, run: () => toast.push(`请编辑 .gitignore 添加 *.${ext}`, 'info') },
+          ...(dir ? [{ label: `忽略 ${dir} 目录下所有 *${ext} 文件`, run: () => toast.push('请编辑 .gitignore', 'info') }] : []),
+        ] : []),
+        ...(dir ? [{ label: `忽略 ${dir} 目录下所有未跟踪文件`, run: () => toast.push('请编辑 .gitignore', 'info') }] : []),
+      ] },
+      { label: 'Git LFS', icon: 'LFS', submenu: [
+        { label: '跟踪此文件 (Track)', run: () => run(() => api.lfs(repo.id, 'track', undefined, e.path), '已跟踪') },
+        ...(ext ? [{ label: `按扩展名跟踪 (*${ext})`, run: () => run(() => api.lfs(repo.id, 'track', undefined, `*${ext}`), '已跟踪') }] : []),
+        { label: '锁定 (Lock)', run: () => run(() => api.lfs(repo.id, 'lock', undefined, e.path), '已锁定') },
+        { label: '解锁 (Unlock)', run: () => run(() => api.lfs(repo.id, 'unlock', undefined, e.path), '已解锁') },
+      ] },
       { separator: true },
       { label: '文件历史', icon: 'Histories', run: () => onFileHistory?.(e.path) },
       { label: 'Blame (HEAD-only)', icon: 'Blame', run: () => onOpenBlame(e.path) },

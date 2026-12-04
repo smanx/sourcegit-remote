@@ -251,10 +251,13 @@ export default function App() {
               />
               {view === 'dashboard' && (
                 <FilterPanel
+                  repo={repo}
                   branches={branches} tags={tags} remotes={remotes} submodules={submodules}
                   filter={filter} onFilter={setFilter}
                   onCheckout={name => action(() => api.checkout(repo.id, name), `已切换到 ${name}`)}
                   onOpenBranches={tab => { setBranchesTab(tab); setView('stashes') }}
+                  onCompare={() => setView('compare')}
+                  onRefresh={loadStatus}
                 />
               )}
               <div className="repo-content">

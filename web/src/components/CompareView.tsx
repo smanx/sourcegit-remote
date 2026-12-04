@@ -4,6 +4,7 @@ import Icon from '../icons'
 import type { Branch, Commit, Repo, Tag } from '../types'
 import { Empty, formatTime, shortSha, useToast } from './common'
 import DiffView from './DiffView'
+import ContextMenu, { openMenu, type MenuItem } from './ContextMenu'
 
 interface Props { repo: Repo }
 
@@ -27,6 +28,7 @@ export default function CompareView({ repo }: Props) {
   const [diffFiles, setDiffFiles] = useState<any[]>([])
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
 
   useEffect(() => {
     api.branches(repo.id).then(setBranches).catch(() => {})
@@ -61,6 +63,33 @@ export default function CompareView({ repo }: Props) {
   }
 
   const swap = () => { setBase(to); setTo(base || 'HEAD') }
+
+  const fileMenu = (c: { path: string; oldPath?: string; status: string }): MenuItem[] => [
+    { label: '查看差异', icon: 'Compare', run: () => openDiff(c.path) },
+    { label: '打开文件历史', icon: 'Histories', run: () => {
+      api.fileHistory(repo.id, c.path, to).then(() => toast.push('请在文件历史页查看', 'info')).catch(toast.error)
+    } },
+    { separator: true },
+    { label: '复制路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(c.path) },
+    { label: '复制完整路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(`${repo.absPath}/${c.path}`) },
+  ]
+
+  const commitMenu = (c: Commit): MenuItem[] => [
+    { label: '挑取到 HEAD (Cherry-Pick)', icon: 'CherryPick', run: () => cherryPick(c.sha) },
+    { label: '检出此提交 (detached)', icon: 'Detached', run: () =>
+      api.checkoutDetach(repo.id, c.sha).then(() => { toast.push('已检出', 'success'); load() }).catch(toast.error) },
+    { label: '新建分支...', icon: 'Branch.Add', run: () => {
+      const n = prompt('分支名')
+      if (n) api.createBranch(repo.id, n, c.sha, false).then(() => toast.push('已创建', 'success')).catch(toast.error)
+    } },
+    { separator: true },
+    { label: '复制', icon: 'Copy', submenu: [
+      { label: 'SHA - 主题', run: () => navigator.clipboard?.writeText(`${c.sha.slice(0, 10)} - ${c.subject}`) },
+      { label: 'SHA', icon: 'Hash', run: () => navigator.clipboard?.writeText(c.sha) },
+      { label: '主题', icon: 'Subject', run: () => navigator.clipboard?.writeText(c.subject) },
+      { label: '作者', icon: 'User', run: () => navigator.clipboard?.writeText(`${c.author.name} <${c.author.email}>`) },
+    ] },
+  ]
 
   const cherryPick = async (sha: string) => {
     setBusy(true)
@@ -111,7 +140,8 @@ export default function CompareView({ repo }: Props) {
               <div className="row row-head"><div style={{ width: 22 }} /><div className="col">文件</div></div>
               {filtered.length === 0 && <Empty text={busy ? '加载中…' : '没有差异'} />}
               {filtered.map(c => (
-                <div key={c.path} className={`row ${selected === c.path ? 'selected' : ''}`} onClick={() => openDiff(c.path)}>
+                <div key={c.path} className={`row ${selected === c.path ? 'selected' : ''}`} onClick={() => openDiff(c.path)}
+                  onContextMenu={e => openMenu(e, setMenu, fileMenu(c))}>
                   <span className={`status-char ${c.status === 'A' ? 'green' : c.status === 'D' ? 'red' : 'yellow'}`}>{c.status}</span>
                   <span className="col mono" title={c.oldPath ? `${c.oldPath} → ${c.path}` : c.path}>{c.path}</span>
                 </div>
@@ -129,7 +159,8 @@ export default function CompareView({ repo }: Props) {
             <div className="pane-head"><span>LEFT ONLY（{base || 'HEAD'} 独有）</span></div>
             <div className="list">
               {commits?.leftOnly.map(c => (
-                <div key={c.sha} className="row" onDoubleClick={() => cherryPick(c.sha)} title="双击挑取到 HEAD">
+                <div key={c.sha} className="row" onDoubleClick={() => cherryPick(c.sha)} title="双击挑取到 HEAD"
+                  onContextMenu={e => openMenu(e, setMenu, commitMenu(c))}>
                   <span className="mono dim" style={{ width: 80 }}>{shortSha(c.sha)}</span>
                   <span className="col">{c.subject}</span>
                   <span className="dim" style={{ width: 120, fontSize: 11 }}>{formatTime(c.author.time)}</span>
@@ -145,7 +176,8 @@ export default function CompareView({ repo }: Props) {
             </div>
             <div className="list">
               {commits?.rightOnly.map(c => (
-                <div key={c.sha} className="row" onDoubleClick={() => cherryPick(c.sha)}>
+                <div key={c.sha} className="row" onDoubleClick={() => cherryPick(c.sha)}
+                  onContextMenu={e => openMenu(e, setMenu, commitMenu(c))}>
                   <span className="mono dim" style={{ width: 80 }}>{shortSha(c.sha)}</span>
                   <span className="col">{c.subject}</span>
                   <span className="dim" style={{ width: 120, fontSize: 11 }}>{formatTime(c.author.time)}</span>
@@ -156,6 +188,8 @@ export default function CompareView({ repo }: Props) {
           </div>
         </div>
       )}
+
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

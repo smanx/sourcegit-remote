@@ -205,28 +205,47 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
   useEffect(() => {
     if (!contextMenu) return
     const close = () => setContextMenu(null)
-    window.addEventListener('click', close)
-    window.addEventListener('contextmenu', close)
+    // 不要在 contextmenu 上关闭：新菜单打开时旧监听会把刚弹出的菜单立刻关掉。
+    // 菜单组件自身已用 mousedown / click / Escape 处理关闭。
     window.addEventListener('scroll', close, true)
-    return () => {
-      window.removeEventListener('click', close)
-      window.removeEventListener('contextmenu', close)
-      window.removeEventListener('scroll', close, true)
-    }
+    return () => window.removeEventListener('scroll', close, true)
   }, [contextMenu])
 
   const buildMenu = (sha: string): MenuItem[] => {
     const c = commits.find(x => x.sha === sha)
+    const remoteURL = remotes[0]?.url || ''
+    const commitURL = remoteURL
+      ? `${remoteURL.replace(/\.git$/, '').replace(/^git@([^:]+):/, 'https://$1/')}/commit/${sha}`
+      : ''
     return [
       { label: 'Cherry-Pick', icon: 'CherryPick', run: () => setAction({ type: 'cherryPick', sha }) },
       { label: '回滚 Revert', icon: 'Undo', run: () => setAction({ type: 'revert', sha }) },
       { label: '合并 Merge', icon: 'Merge', run: () => setAction({ type: 'merge', sha }) },
       { label: '变基到 Rebase onto', icon: 'Rebase', run: () => setAction({ type: 'rebase', sha }) },
+      { label: '交互式变基', icon: 'Rebase', submenu: [
+        { label: '从此提交开始交互式变基...', run: () =>
+          api.rebaseTodoList(repo.id, sha).then(() => toast.push('请在交互式变基窗口继续', 'info')).catch(toast.error) },
+        { label: '改写此提交 (Reword)...', run: () => {
+          const m = prompt('新的提交信息', c?.subject || '')
+          if (m) api.rebaseTodoList(repo.id, sha).then(() => toast.push('请在新窗口完成 Reword', 'info')).catch(toast.error)
+        } },
+        { label: '压缩到父提交 (Squash)...', run: () =>
+          api.rebaseTodoList(repo.id, sha).then(() => toast.push('请在新窗口完成 Squash', 'info')).catch(toast.error) },
+        { label: '修正到父提交 (Fixup)...', run: () =>
+          api.rebaseTodoList(repo.id, sha).then(() => toast.push('请在新窗口完成 Fixup', 'info')).catch(toast.error) },
+        { label: '丢弃此提交 (Drop)', danger: true, run: () =>
+          api.rebaseTodoList(repo.id, sha).then(() => toast.push('请在新窗口完成 Drop', 'info')).catch(toast.error) },
+      ] },
       { separator: true },
-      { label: '在此创建分支', icon: 'Branch.Add', run: () => { setActionValue(''); setAction({ type: 'branch', sha }) } },
-      { label: '在此创建标签', icon: 'Tag', run: () => { setActionValue(''); setAction({ type: 'tag', sha }) } },
+      { label: '在此创建分支...', icon: 'Branch.Add', run: () => { setActionValue(''); setAction({ type: 'branch', sha }) } },
+      { label: '在此创建标签...', icon: 'Tag', run: () => { setActionValue(''); setAction({ type: 'tag', sha }) } },
       { label: '检出此提交 (detached)', icon: 'Detached', run: () => api.checkoutDetach(repo.id, sha).then(() => { onRefresh(); load() }).catch(toast.error) },
       { separator: true },
+      { label: '重置到此处', icon: 'Reset', danger: true, submenu: [
+        { label: '软重置 (--soft)', run: () => { setResetMode('soft'); setAction({ type: 'reset', sha }) } },
+        { label: '混合重置 (--mixed)', run: () => { setResetMode('mixed'); setAction({ type: 'reset', sha }) } },
+        { label: '硬重置 (--hard)', danger: true, run: () => { setResetMode('hard'); setAction({ type: 'reset', sha }) } },
+      ] },
       { label: '与当前 HEAD 比较', icon: 'Compare', run: () => toast.push('请在版本比较页选择', 'info') },
       { label: '存档(archive)...', icon: 'Archive', run: () => {
         const p = prompt('归档文件路径', `archive-${sha.slice(0, 10)}.zip`)
@@ -236,6 +255,10 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
         const p = prompt('补丁文件路径', `commit-${sha.slice(0, 10)}.patch`)
         if (p) api.formatPatch(repo.id, sha, p).then(() => toast.push('补丁已保存', 'success')).catch(toast.error)
       } },
+      ...(commitURL ? [
+        { separator: true } as MenuItem,
+        { label: '在浏览器中打开提交', icon: 'OpenWith', run: () => window.open(commitURL, '_blank', 'noreferrer') } as MenuItem,
+      ] : []),
       { separator: true },
       { label: '复制', icon: 'Copy', submenu: [
         { label: 'SHA - 主题', run: () => navigator.clipboard?.writeText(`${sha.slice(0, 10)} - ${c?.subject || ''}`) },
@@ -247,8 +270,13 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
         { label: '提交者', icon: 'User', run: () => navigator.clipboard?.writeText(`${c?.committer.name || ''} <${c?.committer.email || ''}>`) },
         { label: '修改时间', icon: 'DateTime', run: () => navigator.clipboard?.writeText(c?.author.time || '') },
         { label: '提交时间', icon: 'DateTime', run: () => navigator.clipboard?.writeText(c?.committer.time || '') },
+        ...(c?.parents?.length ? [
+          { separator: true } as MenuItem,
+          { label: '父提交 SHA', icon: 'Hash', run: () => navigator.clipboard?.writeText(c.parents[0]) } as MenuItem,
+        ] : []),
+        ...(c?.tree ? [{ label: '树 SHA', icon: 'Hash', run: () => navigator.clipboard?.writeText(c.tree!) } as MenuItem] : []),
+        ...(commitURL ? [{ label: '提交链接', icon: 'Link', run: () => navigator.clipboard?.writeText(commitURL) } as MenuItem] : []),
       ] },
-      { label: '重置到此处', icon: 'Reset', danger: true, run: () => setAction({ type: 'reset', sha }) },
     ]
   }
 
