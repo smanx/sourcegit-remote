@@ -310,7 +310,9 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 			return
 		}
 		path := c.Request.URL.Path
-		if path == "/api/login" || strings.HasPrefix(path, "/ws/") {
+		// 仅保护 API 接口；静态页面、前端资源与 WebSocket 放行，
+		// 否则前端页面本身会被拦截，导致登录界面无法显示。
+		if !strings.HasPrefix(path, "/api/") || path == "/api/login" {
 			c.Next()
 			return
 		}
