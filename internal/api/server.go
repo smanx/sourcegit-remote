@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -375,7 +376,20 @@ func (s *Server) me(c *gin.Context) {
 }
 
 func (s *Server) version(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"version": "0.1.0", "git": git.GitVersion(c.Request.Context())})
+	c.JSON(http.StatusOK, gin.H{
+		"version":  "0.1.0",
+		"git":      git.GitVersion(c.Request.Context()),
+		"platform": runtime.GOOS,
+		"sep":      string(os.PathSeparator),
+	})
+}
+
+// defaultPathExample 返回当前平台的示例仓库路径。
+func defaultPathExample() string {
+	if runtime.GOOS == "windows" {
+		return `C:\projects\myrepo`
+	}
+	return "/repos/myrepo"
 }
 
 // ---------- 工具 ----------

@@ -49,7 +49,7 @@ export function Modal({ title, children, onClose, footer, width }: ModalProps) {
       <div className="modal" style={width ? { width } : undefined}>
         <div className="modal-head">{title}</div>
         <div className="modal-body">{children}</div>
-        <div className="modal-foot">{footer}</div>
+        {footer !== null && <div className="modal-foot">{footer}</div>}
       </div>
     </div>
   )

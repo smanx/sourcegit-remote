@@ -19,6 +19,7 @@ import CompareView from './components/CompareView'
 import StatisticsView from './components/StatisticsView'
 import FileHistoryView from './components/FileHistoryView'
 import ToolsView from './components/ToolsView'
+import PathBrowser from './components/PathBrowser'
 
 type Theme = 'dark' | 'light'
 
@@ -33,7 +34,7 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem('sg-repo'))
   const [status, setStatus] = useState<Status | null>(null)
   const [view, setView] = useState<RepoView>('dashboard')
-  const [version, setVersion] = useState<{ version: string; git: string } | null>(null)
+  const [version, setVersion] = useState<{ version: string; git: string; platform?: string; sep?: string } | null>(null)
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('sg-theme') as Theme) || 'dark')
   const [blame, setBlame] = useState<{ path: string; rev?: string } | null>(null)
   const [filter, setFilter] = useState('')
@@ -54,7 +55,13 @@ export default function App() {
   const [cloneUrl, setCloneUrl] = useState('')
   const [cloneTarget, setCloneTarget] = useState('')
   const [newBranch, setNewBranch] = useState('')
+  const [pathBrowser, setPathBrowser] = useState<{ mode: 'add' | 'clone' } | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // 后端平台决定占位符（Docker/Linux 显示 /repos/...，Windows 显示 C:\...）
+  const isWindows = version?.platform === 'windows'
+  const pathPlaceholder = isWindows ? 'C:\\projects\\myrepo' : '/repos/myrepo'
+  const clonePlaceholder = isWindows ? 'C:\\projects\\repo' : '/repos/repo'
 
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   useEffect(() => { localStorage.setItem('sg-tabs', JSON.stringify(openTabs)) }, [openTabs])
@@ -274,7 +281,12 @@ export default function App() {
             } catch (e) { toast.error(e) } finally { setBusy(false) }
           }}>注册</button>
         </>}>
-          <Field label="仓库路径"><input className="txt" autoFocus value={addPath} onChange={e => setAddPath(e.target.value)} placeholder="C:\projects\myrepo" /></Field>
+          <Field label="仓库路径">
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input className="txt" autoFocus value={addPath} onChange={e => setAddPath(e.target.value)} placeholder={pathPlaceholder} style={{ flex: 1 }} />
+              <button className="btn" onClick={() => setPathBrowser({ mode: 'add' })}>浏览…</button>
+            </div>
+          </Field>
         </Modal>
       )}
 
@@ -291,7 +303,12 @@ export default function App() {
           }}>克隆</button>
         </>}>
           <Field label="远程 URL"><input className="txt" autoFocus value={cloneUrl} onChange={e => setCloneUrl(e.target.value)} placeholder="https://github.com/owner/repo.git" /></Field>
-          <Field label="目标路径" hint="新目录，必须不存在"><input className="txt" value={cloneTarget} onChange={e => setCloneTarget(e.target.value)} placeholder="C:\projects\repo" /></Field>
+          <Field label="目标路径" hint="新目录，必须不存在">
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input className="txt" value={cloneTarget} onChange={e => setCloneTarget(e.target.value)} placeholder={clonePlaceholder} style={{ flex: 1 }} />
+              <button className="btn" onClick={() => setPathBrowser({ mode: 'clone' })}>浏览…</button>
+            </div>
+          </Field>
         </Modal>
       )}
 
@@ -304,6 +321,20 @@ export default function App() {
           }}>创建并切换</button>
         </>}>
           <Field label="分支名称"><input className="txt" autoFocus value={newBranch} onChange={e => setNewBranch(e.target.value)} placeholder="feature/xxx" /></Field>
+        </Modal>
+      )}
+
+      {pathBrowser && (
+        <Modal title="选择目录" onClose={() => setPathBrowser(null)} width={720} footer={null}>
+          <PathBrowser
+            initialPath={pathBrowser.mode === 'add' ? addPath : cloneTarget}
+            onSelect={p => {
+              if (pathBrowser.mode === 'add') setAddPath(p)
+              else setCloneTarget(p)
+              setPathBrowser(null)
+            }}
+            onClose={() => setPathBrowser(null)}
+          />
         </Modal>
       )}
 

@@ -523,6 +523,14 @@ body.dragging * { cursor: ns-resize !important; }
 .list, .commit-list-pane, .commit-detail-pane, .filter-tree, .diff-body { contain: layout style; }
 .commit-row, .diff-line, .blame-line, .filter-item { contain: layout style paint; }
 
+/* 目录浏览器 */
+.path-browser { display: flex; flex-direction: column; min-height: 360px; gap: 6px; }
+.path-browser-toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--border0); }
+.path-browser-list { flex: 1; min-height: 220px; max-height: 360px; overflow: auto; border: 1px solid var(--border0); background: var(--contents); }
+.path-browser-list .row { height: 26px; }
+.path-browser-list .repo-hit { background: rgba(78,201,176,.08); }
+.path-browser-footer { display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border0); }
+
 /* 设置布局 */
 .settings-layout { flex: 1; display: flex; min-height: 0; }
 .settings-nav { width: 180px; min-width: 180px; border-right: 1px solid var(--border0); background: var(--window); padding: 6px 0; }

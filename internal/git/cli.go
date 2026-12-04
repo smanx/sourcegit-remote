@@ -32,6 +32,8 @@ func secureArgs() []string {
 	return []string{
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "core.attributesFile=/dev/null",
+		// Docker 挂载卷属主常与运行用户不一致，需放行 git 的 dubious ownership 检查
+		"-c", "safe.directory=*",
 		"-c", "protocol.file.allow=never",
 		"-c", "protocol.ext.allow=never",
 		"-c", "diff.external=",
