@@ -196,13 +196,23 @@ func Discard(ctx context.Context, path string, files []string) error {
 }
 
 // CommitChanges 提交。
-func CommitChanges(ctx context.Context, path, message string, amend, stageAll bool) (string, error) {
+func CommitChanges(ctx context.Context, path, message string, amend, stageAll, signOff, noVerify, resetAuthor bool) (string, error) {
 	if strings.TrimSpace(message) == "" && !amend {
 		return "", fmt.Errorf("提交信息不能为空")
 	}
-	args := []string{"commit", "--no-verify", "-m", message}
+	args := []string{"commit"}
+	if noVerify {
+		args = append(args, "--no-verify")
+	}
+	if signOff {
+		args = append(args, "--signoff")
+	}
+	args = append(args, "-m", message)
 	if amend {
 		args = append(args, "--amend")
+		if resetAuthor {
+			args = append(args, "--reset-author")
+		}
 	}
 	if stageAll {
 		args = append(args, "-a")

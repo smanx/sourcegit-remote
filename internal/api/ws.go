@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,7 +16,21 @@ import (
 var wsUpgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
-	CheckOrigin:     func(r *http.Request) bool { return true },
+	// 仅允许同源连接，防止跨站劫持进度数据
+	CheckOrigin: func(r *http.Request) bool {
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			return true // 非浏览器客户端（如 CLI）无 Origin 头
+		}
+		u, err := url.Parse(origin)
+		if err != nil {
+			return false
+		}
+		host := r.Host
+		if strings.HasPrefix(host, "www.") { host = strings.TrimPrefix(host, "www.") }
+		uh := strings.TrimPrefix(u.Host, "www.")
+		return strings.EqualFold(uh, host)
+	},
 }
 
 // WSHub 广播进度事件。

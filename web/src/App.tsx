@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, connectWS } from './api'
-import { loadLocale } from './i18n'
+import { loadLocale, I18nContext } from './i18n'
 import type { Branch, ProgressEvent, Remote, Repo, Status, Tag } from './types'
 import Icon from './icons'
 import { Empty, Field, Modal, useConfirm, useToast } from './components/common'
@@ -20,6 +20,9 @@ import StatisticsView from './components/StatisticsView'
 import FileHistoryView from './components/FileHistoryView'
 import ToolsView from './components/ToolsView'
 import PathBrowser from './components/PathBrowser'
+import TreeView from './components/TreeView'
+import InteractiveRebase from './components/InteractiveRebase'
+import DirHistoryView from './components/DirHistoryView'
 
 type Theme = 'dark' | 'light'
 
@@ -44,8 +47,11 @@ export default function App() {
   const [submodules, setSubmodules] = useState<{ name: string; path: string }[]>([])
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [paletteQuery, setPaletteQuery] = useState('')
+  const [locale, setLocale] = useState(() => localStorage.getItem('sg-lang') || 'zh_CN')
+  const [dict, setDict] = useState<Record<string, string>>({})
   const [branchesTab, setBranchesTab] = useState('stashes')
   const [fileHistoryPath, setFileHistoryPath] = useState('')
+  const [dirHistoryPath, setDirHistoryPath] = useState('')
   const loadStatusRef = useRef<(() => void) | null>(null)
 
   const [addModal, setAddModal] = useState(false)
@@ -56,6 +62,7 @@ export default function App() {
   const [cloneTarget, setCloneTarget] = useState('')
   const [newBranch, setNewBranch] = useState('')
   const [pathBrowser, setPathBrowser] = useState<{ mode: 'add' | 'clone' } | null>(null)
+  const [interactiveRebaseOpen, setInteractiveRebaseOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
   // 后端平台决定占位符（Docker/Linux 显示 /repos/...，Windows 显示 C:\...）
@@ -105,6 +112,12 @@ export default function App() {
     } catch (e) { toast.error(e) }
   }, [activeId, toast])
 
+  // 加载当前语言的字典（zh_CN 作为默认无需加载）
+  useEffect(() => {
+    if (locale === 'zh_CN') { setDict({}); return }
+    loadLocale(locale).then(setDict).catch(() => setDict({}))
+  }, [locale])
+
   useEffect(() => { if (authed) loadRepos() }, [authed, loadRepos])
   useEffect(() => { loadStatusRef.current = loadStatus }, [loadStatus])
   useEffect(() => { loadStatus() }, [loadStatus])
@@ -119,7 +132,7 @@ export default function App() {
     catch (e) { toast.error(e) } finally { setBusy(false) }
   }
 
-  const openBlame = (path: string, rev: string) => { setBlame({ path, rev }); setView('blame') }
+  const openBlame = (path: string, rev = 'HEAD') => { setBlame({ path, rev }); setView('blame') }
   const openFileHistory = (path: string) => { setFileHistoryPath(path); setView('filehistory') }
 
   const closeTab = (id: string) => {
@@ -140,7 +153,15 @@ export default function App() {
         if (e.key === '3') { e.preventDefault(); setView('stashes') }
         if (e.key === 'p' || e.key === 'k') { e.preventDefault(); setPaletteOpen(v => !v) }
         if (e.key === 'b' && repo) { e.preventDefault(); setNewBranchModal(true) }
+        if (e.key === ',') { e.preventDefault(); setView('settings') }
+        if (e.key === 't') { e.preventDefault(); setAddModal(true) }
+        if (e.key === 'r') { e.preventDefault(); setCloneModal(true) }
+        if (e.key === 'l') { e.preventDefault(); setAddModal(true) }
+        if (e.key === 'ArrowDown' && e.shiftKey && repo) { e.preventDefault(); action(() => api.pull(repo.id, {}), '已拉取') }
+        else if (e.key === 'ArrowDown' && repo) { e.preventDefault(); action(() => api.fetch(repo.id, {}), '已获取') }
+        if (e.key === 'ArrowUp' && e.shiftKey && repo) { e.preventDefault(); action(() => api.push(repo.id, {}), '已推送') }
       }
+      if (e.key === 'F5') { e.preventDefault(); loadStatus() }
       if (e.key === 'Escape') setPaletteOpen(false)
     }
     window.addEventListener('keydown', onKey)
@@ -161,12 +182,19 @@ export default function App() {
     { label: '仓库配置', icon: 'Settings', run: () => setView('configure') },
     { label: '版本比较', icon: 'Merge', run: () => setView('compare') },
     { label: '统计', icon: 'Statistics', run: () => setView('statistics') },
+    { label: '交互式变基', icon: 'Rebase', run: () => setInteractiveRebaseOpen(true) },
   ].filter(c => !paletteQuery || c.label.toLowerCase().includes(paletteQuery.toLowerCase()))
 
-  if (authed === null) return <div className="loading">加载中…</div>
-  if (authed === false) return <><Login onDone={() => setAuthed(true)} /><div className="toast-area" /></>
+  const i18nValue = {
+    locale, dict,
+    tr: (key: string, defaultText: string) => dict[key] ?? defaultText,
+  }
+
+  if (authed === null) return <I18nContext.Provider value={i18nValue}><div className="loading">加载中…</div></I18nContext.Provider>
+  if (authed === false) return <I18nContext.Provider value={i18nValue}><><Login onDone={() => setAuthed(true)} /><div className="toast-area" /></></I18nContext.Provider>
 
   return (
+    <I18nContext.Provider value={i18nValue}>
     <div className="launcher">
       <TabBar
         repos={openRepos}
@@ -180,11 +208,16 @@ export default function App() {
 
       <div className="launcher-body">
         {view === 'configure' ? (
-          repo ? <RepoConfig repo={repo} /> : <div className="content"><Empty text="请先打开仓库" /></div>
+          repo ? <RepoConfig repo={repo} onRemoved={() => {
+            setOpenTabs(prev => prev.filter(x => x !== repo.id))
+            setActiveId(null)
+            loadRepos()
+          }} /> : <div className="content"><Empty text="请先打开仓库" /></div>
         ) : view === 'settings' ? (
           <SettingsView version={version} theme={theme}
             onThemeChange={t => { setTheme(t); localStorage.setItem('sg-theme', t) }}
-            onLanguageChange={lang => { localStorage.setItem('sg-lang', lang); loadLocale(lang) }} />
+            onLanguageChange={lang => { localStorage.setItem('sg-lang', lang); setLocale(lang) }}
+            onLogout={() => { api.logout().catch(() => {}); setAuthed(false) }} />
         ) : !repo ? (
           <div className="content"><Empty text="没有打开的仓库，点击 + 注册或克隆" /></div>
         ) : (
@@ -221,10 +254,12 @@ export default function App() {
               )}
               <div className="repo-content">
                 {view === 'dashboard' && <HistoryView repo={repo} onOpenBlame={openBlame} onOpenFileHistory={openFileHistory} onRefresh={loadStatus} />}
-                {view === 'workingcopy' && <StatusView repo={repo} status={status} onChange={loadStatus} onOpenDiff={openBlame} />}
+                {view === 'workingcopy' && <StatusView repo={repo} status={status} onChange={loadStatus} onOpenDiff={() => {}} onOpenBlame={p => openBlame(p)} />}
                 {view === 'stashes' && <BranchesView key={branchesTab} repo={repo} initialTab={branchesTab} onRefresh={loadStatus} />}
                 {view === 'compare' && <CompareView repo={repo} />}
                 {view === 'statistics' && <StatisticsView repo={repo} />}
+                {view === 'tree' && <TreeView repo={repo} rev={status?.branch} onBlame={(p, r) => openBlame(p, r)} onDirHistory={d => { setDirHistoryPath(d); setView('dirhistory') }} />}
+                {view === 'dirhistory' && <DirHistoryView repo={repo} dir={dirHistoryPath} />}
                 {view === 'tools' && <ToolsView repo={repo} />}
                 {view === 'filehistory' && <FileHistoryView repo={repo} path={fileHistoryPath} />}
                 {view === 'blame' && blame && (
@@ -338,7 +373,14 @@ export default function App() {
         </Modal>
       )}
 
+      {interactiveRebaseOpen && repo && (
+        <InteractiveRebase repo={repo} branches={branches}
+          onClose={() => setInteractiveRebaseOpen(false)}
+          onDone={() => { loadStatus(); toast.push('变基完成', 'success') }} />
+      )}
+
       {confirmNode}
     </div>
+    </I18nContext.Provider>
   )
 }

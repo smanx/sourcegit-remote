@@ -76,6 +76,7 @@ func (s *Server) Router() *gin.Engine {
 		api.GET("/me", s.me)
 		api.GET("/version", s.version)
 		api.GET("/fs", s.browseFS)
+		api.GET("/pr-url", s.prURL)
 		api.GET("/statistics", s.statistics)
 		api.GET("/preferences", s.getPreferences)
 		api.PUT("/preferences", s.putPreferences)
@@ -118,6 +119,8 @@ func (s *Server) Router() *gin.Engine {
 			repos.GET("/:id/commits/:sha/signature", s.commitSignature)
 			repos.GET("/:id/refs/contains", s.refsContains)
 			repos.GET("/:id/file/history", s.fileHistory)
+			repos.GET("/:id/dir/history", s.dirHistory)
+			repos.GET("/:id/bisect/state", s.bisectState)
 			repos.GET("/:id/issuetrackers", s.issueTrackers)
 			repos.GET("/:id/statistics", s.repoStatistics)
 			repos.POST("/:id/am", s.am)
@@ -135,6 +138,13 @@ func (s *Server) Router() *gin.Engine {
 			repos.GET("/:id/gitflow", s.gitflowConfig)
 			repos.POST("/:id/gitflow/init", s.gitflowInit)
 			repos.POST("/:id/gitflow/action", s.gitflowAction)
+			repos.POST("/:id/fetch-into", s.fetchInto)
+			repos.POST("/:id/checkout/detach", s.checkoutDetach)
+			repos.POST("/:id/checkout/side", s.checkoutSide)
+			repos.POST("/:id/stash/branch", s.stashBranch)
+			repos.DELETE("/:id/stash/clear", s.stashClear)
+			repos.POST("/:id/push/tags", s.pushTags)
+			repos.DELETE("/:id/remote-branch", s.deleteRemoteBranch)
 			repos.GET("/:id/compare", s.compareChanges)
 			repos.GET("/:id/compare/commits", s.compareCommits)
 
@@ -163,6 +173,8 @@ func (s *Server) Router() *gin.Engine {
 			repos.POST("/:id/reset", s.reset)
 			repos.POST("/:id/rebase", s.rebase)
 			repos.POST("/:id/rebase/action", s.rebaseAction)
+			repos.GET("/:id/rebase/todo", s.rebaseTodoList)
+			repos.POST("/:id/rebase/interactive", s.interactiveRebase)
 			repos.POST("/:id/clean", s.clean)
 			repos.POST("/:id/submodules/update", s.submoduleUpdate)
 
@@ -289,10 +301,21 @@ func (ss *sessionStore) valid(token string) bool {
 	if token == "" {
 		return false
 	}
-	ss.mu.RLock()
+	ss.mu.Lock()
 	exp, ok := ss.tokens[token]
-	ss.mu.RUnlock()
-	return ok && time.Now().Before(exp)
+	now := time.Now()
+	if ok && now.After(exp) {
+		delete(ss.tokens, token)
+		ok = false
+	}
+	// 顺带清理其它过期会话（避免无限增长）
+	if len(ss.tokens) > 64 {
+		for k, v := range ss.tokens {
+			if now.After(v) { delete(ss.tokens, k) }
+		}
+	}
+	ss.mu.Unlock()
+	return ok
 }
 
 func (ss *sessionStore) remove(token string) {
@@ -322,6 +345,15 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 			c.JSON(http.StatusUnauthorized, model.APIError{Error: "未登录"})
 			c.Abort()
 			return
+		}
+		// CSRF：所有写操作要求 X-CSRF-Token 与 session 一致
+		method := c.Request.Method
+		if method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions {
+			if c.GetHeader("X-CSRF-Token") != token {
+				c.JSON(http.StatusForbidden, model.APIError{Error: "CSRF 校验失败"})
+				c.Abort()
+				return
+			}
 		}
 		c.Set("user", "admin")
 		c.Next()
@@ -382,6 +414,13 @@ func (s *Server) version(c *gin.Context) {
 		"platform": runtime.GOOS,
 		"sep":      string(os.PathSeparator),
 	})
+}
+
+// prURL 生成创建 Pull Request 的 URL（复用后端完整平台支持）。
+func (s *Server) prURL(c *gin.Context) {
+	url := c.Query("url")
+	branch := c.Query("branch")
+	c.JSON(http.StatusOK, gin.H{"url": git.PullRequestURL(url, branch)})
 }
 
 // defaultPathExample 返回当前平台的示例仓库路径。

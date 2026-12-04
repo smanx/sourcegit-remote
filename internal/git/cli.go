@@ -102,6 +102,11 @@ func RunAt(ctx context.Context, path string, args ...string) (string, string, er
 
 // RunProgress 执行命令并逐行回调 stderr（用于 fetch/push 等进度推送）。
 func RunProgress(ctx context.Context, repoPath string, onLine func(string), args ...string) (string, error) {
+	return RunProgressWithEnv(ctx, repoPath, onLine, nil, args...)
+}
+
+// RunProgressWithEnv 在额外环境变量下执行命令并逐行回调 stderr。
+func RunProgressWithEnv(ctx context.Context, repoPath string, onLine func(string), extraEnv []string, args ...string) (string, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -110,7 +115,7 @@ func RunProgress(ctx context.Context, repoPath string, onLine func(string), args
 	if repoPath != "" {
 		cmd.Dir = repoPath
 	}
-	cmd.Env = baseEnv()
+	cmd.Env = append(baseEnv(), extraEnv...)
 
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -138,6 +143,11 @@ func RunProgress(ctx context.Context, repoPath string, onLine func(string), args
 		return out.String(), fmt.Errorf("git 命令失败: %w", err)
 	}
 	return out.String(), nil
+}
+
+// runProgressWithEnv 是包内别名（供 interactive.go 使用）。
+func runProgressWithEnv(ctx context.Context, repoPath string, onLine func(string), extraEnv []string, args ...string) (string, error) {
+	return RunProgressWithEnv(ctx, repoPath, onLine, extraEnv, args...)
 }
 
 // RunRaw 执行任意目录下的命令（非 git），用于初始化目录等。

@@ -118,14 +118,11 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
     }) },
     { label: '创建 Pull Request', icon: 'Remote', run: () => {
       const url = remotes[0]?.url || ''
-      const match = url.match(/git@([\w.\-]+):([\w.\-/~%]+\/[\w\-.]+?)(?:\.git)?$/)
-      const base = url.startsWith('http') ? url.replace(/\.git$/, '') : match ? `https://${match[1]}/${match[2]}` : ''
-      if (!base) { toast.push('无法确定远程 URL', 'error'); return }
-      let prUrl = base
-      if (base.includes('github.com')) prUrl = `${base}/compare/${b.name}?expand=1`
-      else if (base.includes('gitlab')) prUrl = `${base}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${b.name}`
-      else if (base.includes('gitee.com')) prUrl = `${base}/pulls/new?source=${b.name}`
-      window.open(prUrl, '_blank', 'noreferrer')
+      if (!url) { toast.push('未配置远程', 'error'); return }
+      api.prUrl(url, b.name).then(r => {
+        if (!r.url) { toast.push('该平台不支持 PR 链接', 'error'); return }
+        window.open(r.url, '_blank', 'noreferrer')
+      }).catch(toast.error)
     } },
     { label: '删除', icon: 'Close', danger: true, run: () => confirm('删除分支', `确定删除 ${b.name}？`, '删除', true).then(ok => {
       if (ok) run(() => api.deleteBranch(repo.id, b.name, true), '已删除')
@@ -152,7 +149,11 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
             </select>
             <button className="btn sm" onClick={() => openModal('branch')}>+ 新建分支</button>
           </>}
-          {tab === 'tags' && <button className="btn sm" onClick={() => openModal('tag')}>+ 新建标签</button>}
+          {tab === 'tags' && <>
+            <button className="btn sm" onClick={() => openModal('tag')}>+ 新建标签</button>
+            <button className="btn sm" disabled={busy || remotes.length === 0} onClick={() => run(() => api.pushTags(repo.id, remotes[0]?.name || 'origin'), '标签已推送')}>推送标签</button>
+          </>}
+          {tab === 'stashes' && <button className="btn sm" disabled={busy || stashes.length === 0} onClick={() => confirm('清空储藏', '确定清空所有储藏？', '清空', true).then(ok => { if (ok) run(() => api.stashClear(repo.id), '已清空') })}>清空储藏</button>}
           {tab === 'remotes' && <button className="btn sm" onClick={() => openModal('remote')}>+ 添加远程</button>}
           {tab === 'submodules' && <button className="btn sm" onClick={() => openModal('submodule')}>+ 添加子模块</button>}
           {tab === 'worktrees' && <>
@@ -227,6 +228,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
               <div className="col" title={s.sha}>{s.message}</div>
               <div className="dim" style={{ width: 130, fontSize: 11 }}>{formatTime(s.time)}</div>
               <div style={{ width: 170, display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                <button className="btn sm" disabled={busy} onClick={() => openModal('stashBranch', { value: String(s.index) })}>新建分支</button>
                 <button className="btn sm" disabled={busy} onClick={() => run(() => api.stashApply(repo.id, s.index, false), '已应用')}>应用</button>
                 <button className="btn sm" disabled={busy} onClick={() => run(() => api.stashApply(repo.id, s.index, true), '已弹出')}>弹出</button>
                 <button className="btn sm danger" onClick={() => confirm('删除储藏', `删除 stash@{${s.index}}？`, '删除', true).then(ok => { if (ok) run(() => api.stashDrop(repo.id, s.index), '已删除') })}>删除</button>
@@ -279,7 +281,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
       {modal && (
         <Modal title={{
           branch: '新建分支', renameBranch: '重命名分支', upstream: '设置上游', tag: '新建标签',
-          remote: '添加远程', remoteEdit: '编辑远程', submodule: '添加子模块', worktree: '新建 Worktree',
+          remote: '添加远程', remoteEdit: '编辑远程', submodule: '添加子模块', worktree: '新建 Worktree', stashBranch: '从储藏创建分支',
         }[modal] || ''} onClose={() => setModal(null)} footer={<>
           <button className="btn" onClick={() => setModal(null)}>取消</button>
           <button className="btn primary" disabled={busy || !name.trim()} onClick={() => {
@@ -293,6 +295,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
                 case 'remoteEdit': await api.remoteSetURL(repo.id, name, value); break
                 case 'submodule': await api.submoduleAdd(repo.id, value, name.trim(), target || undefined); break
                 case 'worktree': await api.worktreeAdd(repo.id, name.trim(), value || undefined); break
+                case 'stashBranch': await api.stashBranch(repo.id, name.trim(), parseInt(value || '0') || 0); break
               }
               setModal(null); load(); onRefresh()
             }

@@ -167,6 +167,72 @@ func MergeTreeCheck(ctx context.Context, path, ours, theirs string) (int, string
 	return 0, string(out), nil
 }
 
+// ---------- 补充操作 ----------
+
+// FetchInto 拉取指定远程分支到本地分支（自定义 refspec）。
+func FetchInto(ctx context.Context, path, remote, remoteBranch, localBranch string) error {
+	if err := ValidateName(remote); err != nil { return err }
+	if err := ValidateName(localBranch); err != nil { return err }
+	refspec := remoteBranch + ":" + localBranch
+	_, _, err := Run(ctx, path, "fetch", remote, refspec)
+	return err
+}
+
+// CheckoutDetach 以 detached HEAD 检出某个提交。
+func CheckoutDetach(ctx context.Context, path, sha string, force bool) error {
+	if !isRevSpec(sha) {
+		if err := ValidateName(sha); err != nil { return err }
+	}
+	args := []string{"checkout", "--detach", "--no-guess"}
+	if force { args = append(args, "--force") }
+	args = append(args, sha)
+	_, _, err := Run(ctx, path, args...)
+	return err
+}
+
+// CheckoutSide 用 ours/theirs 解决冲突文件。
+func CheckoutSide(ctx context.Context, path string, files []string, ours bool) error {
+	side := "--theirs"
+	if ours { side = "--ours" }
+	args := []string{"checkout", side, "--"}
+	for _, f := range files {
+		if err := ValidatePath(f); err != nil { return err }
+		args = append(args, f)
+	}
+	_, _, err := Run(ctx, path, args...)
+	return err
+}
+
+// StashBranch 从储藏创建分支。
+func StashBranch(ctx context.Context, path, name string, index int) error {
+	if err := ValidateName(name); err != nil { return err }
+	_, _, err := Run(ctx, path, "stash", "branch", name, fmt.Sprintf("stash@{%d}", index))
+	return err
+}
+
+// StashClear 清空所有储藏。
+func StashClear(ctx context.Context, path string) error {
+	_, _, err := Run(ctx, path, "stash", "clear")
+	return err
+}
+
+// PushTags 推送所有标签。
+func PushTags(ctx context.Context, path, remote string, onLine func(string)) error {
+	if err := ValidateName(remote); err != nil { return err }
+	_, err := RunProgress(ctx, path, onLine, "push", remote, "--tags")
+	return err
+}
+
+// DeleteRemoteBranch 删除远程分支。
+func DeleteRemoteBranch(ctx context.Context, path, remote, branch string, onLine func(string)) error {
+	if err := ValidateName(remote); err != nil { return err }
+	if err := ValidateName(strings.TrimPrefix(branch, "refs/heads/")); err != nil { return err }
+	ref := branch
+	if !strings.HasPrefix(ref, "refs/") { ref = "refs/heads/" + branch }
+	_, err := RunProgress(ctx, path, onLine, "push", "--delete", remote, ref)
+	return err
+}
+
 // ---------- GitFlow ----------
 
 // GitFlowInit 初始化 git-flow（旧版兼容写法）。

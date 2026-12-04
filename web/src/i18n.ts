@@ -1,4 +1,6 @@
 // 从 SourceGit 17 种语言的 Locales/*.axaml 提取的字典（动态加载，避免主包过大）。
+import { createContext, useContext } from 'react'
+
 export const LOCALE_CODES = [
   'ca_ES', 'de_DE', 'el_GR', 'en_US', 'es_ES', 'fr_FR', 'he_IL', 'id_ID', 'it_IT',
   'ja_JP', 'ko_KR', 'pt_BR', 'ru_RU', 'ta_IN', 'uk_UA', 'zh_CN', 'zh_TW',
@@ -27,3 +29,16 @@ export async function loadLocale(code: string): Promise<Record<string, string>> 
 export function t(dict: Record<string, string>, fallback: Record<string, string>, key: string): string {
   return dict[key] ?? fallback[key] ?? key
 }
+
+export interface I18nContextValue {
+  locale: string
+  dict: Record<string, string>
+  /** 翻译：传入原项目 Text.* key 与中文默认文案，存在翻译则返回译文 */
+  tr: (key: string, defaultText: string) => string
+}
+
+export const I18nContext = createContext<I18nContextValue>({
+  locale: 'zh_CN', dict: {}, tr: (_key, defaultText) => defaultText,
+})
+
+export function useI18n() { return useContext(I18nContext) }

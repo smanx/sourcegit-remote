@@ -139,3 +139,43 @@ func Statistics(ctx context.Context, path string, mode StatisticsMode, max int, 
 
 	return &StatisticsReport{Mode: mode, Total: total, Authors: authors, Samples: samples, MaxValue: maxValue}, nil
 }
+
+// MergeStatistics 合并多个仓库的统计报告。
+func MergeStatistics(reports []*StatisticsReport) *StatisticsReport {
+	merged := &StatisticsReport{
+		Authors: []StatisticsAuthor{},
+		Samples: []StatisticsSample{},
+	}
+	if len(reports) == 0 { return merged }
+	merged.Mode = reports[0].Mode
+
+	authorMap := map[string]int{}
+	authorNames := map[string]string{}
+	sampleMap := map[string]StatisticsSample{}
+	for _, r := range reports {
+		merged.Total += r.Total
+		for _, a := range r.Authors {
+			authorMap[a.Email] += a.Count
+			authorNames[a.Email] = a.Name
+		}
+		for _, sp := range r.Samples {
+			cur := sampleMap[sp.Time]
+			cur.Label = sp.Label
+			cur.Time = sp.Time
+			cur.Total += sp.Total
+			cur.User += sp.User
+			sampleMap[sp.Time] = cur
+		}
+	}
+	for email, count := range authorMap {
+		merged.Authors = append(merged.Authors, StatisticsAuthor{Name: authorNames[email], Email: email, Count: count})
+	}
+	for _, sp := range sampleMap {
+		merged.Samples = append(merged.Samples, sp)
+		if sp.Total > merged.MaxValue { merged.MaxValue = sp.Total }
+	}
+	sort.Slice(merged.Authors, func(i, j int) bool { return merged.Authors[i].Count > merged.Authors[j].Count })
+	sort.Slice(merged.Samples, func(i, j int) bool { return merged.Samples[i].Time > merged.Samples[j].Time })
+	if merged.MaxValue < 8 { merged.MaxValue = 8 }
+	return merged
+}

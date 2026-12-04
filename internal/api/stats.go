@@ -9,13 +9,19 @@ import (
 )
 
 func (s *Server) statistics(c *gin.Context) {
-	// 跨仓库统计：遍历所有已注册仓库后合并（简化版：用第一个仓库）
 	repos := s.Store.Repos()
 	if len(repos) == 0 {
 		writeJSON(c, http.StatusOK, &git.StatisticsReport{Authors: []git.StatisticsAuthor{}, Samples: []git.StatisticsSample{}})
 		return
 	}
-	s.repoStatisticsFor(c, repos[0].AbsPath)
+	mode := git.StatisticsMode(c.DefaultQuery("mode", "all"))
+	max, _ := strconv.Atoi(c.DefaultQuery("max", "200000"))
+	reports := make([]*git.StatisticsReport, 0, len(repos))
+	for _, repo := range repos {
+		r, err := git.Statistics(c.Request.Context(), repo.AbsPath, mode, max, c.Query("branch"), c.Query("author"))
+		if err == nil { reports = append(reports, r) }
+	}
+	writeJSON(c, http.StatusOK, git.MergeStatistics(reports))
 }
 
 func (s *Server) repoStatistics(c *gin.Context) {

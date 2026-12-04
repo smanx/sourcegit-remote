@@ -12,6 +12,7 @@ interface Props {
   status: Status | null
   onChange: () => void
   onOpenDiff: (file: string, kind: string) => void
+  onOpenBlame: (path: string) => void
 }
 
 type ViewMode = 'list' | 'grid' | 'tree'
@@ -43,7 +44,7 @@ function buildTree(entries: StatusEntry[]) {
   return root
 }
 
-export default function StatusView({ repo, status, onChange, onOpenDiff }: Props) {
+export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenBlame }: Props) {
   const toast = useToast()
   const { confirm, node: confirmNode } = useConfirm()
   const [message, setMessage] = useState('')
@@ -104,7 +105,7 @@ export default function StatusView({ repo, status, onChange, onOpenDiff }: Props
   }
 
   const doCommit = () => run(async () => {
-    const r = await api.commit(repo.id, message, amend, false)
+    const r = await api.commit(repo.id, message, amend, false, { signOff, noVerify, resetAuthor })
     setMessage('')
     toast.push(`已提交 ${r.sha.slice(0, 8)}`, 'success')
   })
@@ -200,7 +201,7 @@ export default function StatusView({ repo, status, onChange, onOpenDiff }: Props
             }
             run(act)
           }}>继续</button>
-          <button className="btn sm" disabled={busy} onClick={() => run(() => api.sequence(repo.id, status.rebase!.type, 'skip'))}>跳过</button>
+          {status.rebase.type !== 'merge' && <button className="btn sm" disabled={busy} onClick={() => run(() => api.sequence(repo.id, status.rebase!.type, 'skip'))}>跳过</button>}
           <button className="btn sm danger" disabled={busy} onClick={() => {
             const kind = status.rebase!.type
             run(async () => {
@@ -257,7 +258,7 @@ export default function StatusView({ repo, status, onChange, onOpenDiff }: Props
           <div className="pane-head"><span>差异</span><div className="spacer" /><span className="dim">双击文件查看</span></div>
           <div className="list">
             {preview && preview.length > 0
-              ? <DiffView files={preview} onBlame={p => onOpenDiff(p, 'unstaged')}
+              ? <DiffView files={preview} onBlame={p => onOpenBlame(p)}
                   onApplyPatch={async (patch, reverse) => {
                     await run(() => api.applyPatch(repo.id, patch, reverse, false), reverse ? '已还原所选行' : '已应用所选行')
                   }} />

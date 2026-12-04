@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"sourcegit-remote/internal/git"
@@ -17,6 +18,7 @@ type extraReq struct {
 	Whitespace string  `json:"whitespace"`
 	Paths     []string `json:"paths"`
 	Assumе    bool     `json:"assume"`
+	Force     bool     `json:"force"`
 }
 
 func (s *Server) am(c *gin.Context) {
@@ -163,6 +165,67 @@ func (s *Server) gitflowAction(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil { badRequest(c, "请求格式错误"); return }
 	s.withLock(c, repo.ID, "gitflow."+req.Kind, req.Name, func(ctx context.Context) error {
 		return git.GitFlowAction(ctx, repo.AbsPath, req.Kind, req.Action, req.Name, req.Base, req.Rebase, req.Squash, req.Keep)
+	})
+}
+
+func (s *Server) fetchInto(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	var req struct { Remote string `json:"remote" binding:"required"`; RemoteBranch string `json:"remoteBranch" binding:"required"`; LocalBranch string `json:"localBranch" binding:"required"` }
+	if err := c.ShouldBindJSON(&req); err != nil { badRequest(c, "请求格式错误"); return }
+	s.withLock(c, repo.ID, "fetch.into", req.LocalBranch, func(ctx context.Context) error {
+		return git.FetchInto(ctx, repo.AbsPath, req.Remote, req.RemoteBranch, req.LocalBranch)
+	})
+}
+
+func (s *Server) checkoutDetach(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	var req extraReq
+	if err := c.ShouldBindJSON(&req); err != nil { badRequest(c, "请求格式错误"); return }
+	s.withLock(c, repo.ID, "checkout.detach", req.Value, func(ctx context.Context) error {
+		return git.CheckoutDetach(ctx, repo.AbsPath, req.Value, req.Force)
+	})
+}
+
+func (s *Server) checkoutSide(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	var req struct { Files []string `json:"files" binding:"required"`; Ours bool `json:"ours"` }
+	if err := c.ShouldBindJSON(&req); err != nil { badRequest(c, "请求格式错误"); return }
+	s.withLock(c, repo.ID, "checkout.side", strings.Join(req.Files, ","), func(ctx context.Context) error {
+		return git.CheckoutSide(ctx, repo.AbsPath, req.Files, req.Ours)
+	})
+}
+
+func (s *Server) stashBranch(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	var req struct { Name string `json:"name" binding:"required"`; Index int `json:"index"` }
+	if err := c.ShouldBindJSON(&req); err != nil { badRequest(c, "请求格式错误"); return }
+	s.withLock(c, repo.ID, "stash.branch", req.Name, func(ctx context.Context) error {
+		return git.StashBranch(ctx, repo.AbsPath, req.Name, req.Index)
+	})
+}
+
+func (s *Server) stashClear(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	s.withLock(c, repo.ID, "stash.clear", "", func(ctx context.Context) error {
+		return git.StashClear(ctx, repo.AbsPath)
+	})
+}
+
+func (s *Server) pushTags(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	remote := c.Query("remote")
+	if remote == "" { remote = "origin" }
+	s.withLock(c, repo.ID, "push.tags", remote, func(ctx context.Context) error {
+		return git.PushTags(ctx, repo.AbsPath, remote, s.progressReporter(repo.ID, "push"))
+	})
+}
+
+func (s *Server) deleteRemoteBranch(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	remote, branch := c.Query("remote"), c.Query("branch")
+	if remote == "" { remote = "origin" }
+	s.withLock(c, repo.ID, "branch.delete.remote", branch, func(ctx context.Context) error {
+		return git.DeleteRemoteBranch(ctx, repo.AbsPath, remote, branch, s.progressReporter(repo.ID, "push"))
 	})
 }
 

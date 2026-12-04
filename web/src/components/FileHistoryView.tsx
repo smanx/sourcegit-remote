@@ -40,7 +40,7 @@ export default function FileHistoryView({ repo, path }: Props) {
   return (
     <div className="content">
       <div className="toolbar" style={{ height: 34, minHeight: 34 }}>
-        <Icon name="History" size={13} className="dim" />
+        <Icon name="Commit" size={13} className="dim" />
         <span className="mono">{path}</span>
         <span className="dim">文件历史（{versions.length} 个版本）</span>
       </div>

@@ -1,5 +1,6 @@
 import Icon from '../icons'
 import IconButton from './IconButton'
+import { useI18n } from '../i18n'
 import type { Repo, Status } from '../types'
 
 interface Props {
@@ -22,6 +23,7 @@ export default function TopToolbar({
   repo, status, busy,
   onFetch, onPull, onPush, onStash, onNewBranch, onClean, onLogs, onStatistics, onLocateHead, onOpenExternal,
 }: Props) {
+  const { tr } = useI18n()
   return (
     <div className="repo-toolbar">
       <div className="toolbar-left">
@@ -30,9 +32,9 @@ export default function TopToolbar({
         <IconButton icon="Statistics" title="统计" onClick={onStatistics} />
       </div>
       <div className="toolbar-center">
-        <IconButton icon="Fetch" title="获取 (Ctrl+↓)" onClick={onFetch} disabled={busy} />
-        <IconButton icon="Pull" title="拉取 (Ctrl+Shift+↓)" onClick={onPull} disabled={busy} dot={!!status?.behind} />
-        <IconButton icon="Push" title="推送 (Ctrl+Shift+↑)" onClick={onPush} disabled={busy} dot={!!status?.ahead} />
+        <IconButton icon="Fetch" title={tr('Text.Fetch', '获取') + ' (Ctrl+↓)'} onClick={onFetch} disabled={busy} />
+        <IconButton icon="Pull" title={tr('Text.Pull', '拉取') + ' (Ctrl+Shift+↓)'} onClick={onPull} disabled={busy} dot={!!status?.behind} />
+        <IconButton icon="Push" title={tr('Text.Push', '推送') + ' (Ctrl+Shift+↑)'} onClick={onPush} disabled={busy} dot={!!status?.ahead} />
         <IconButton icon="Stashes.Add" title="储藏全部" onClick={onStash} disabled={busy} />
         <div className="toolbar-sep" />
         <IconButton icon="Branch.Add" title="新建分支 (Ctrl+B)" onClick={onNewBranch} />

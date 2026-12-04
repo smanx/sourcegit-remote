@@ -8,9 +8,10 @@ interface Props {
   rev?: string
   initialPath?: string
   onBlame: (path: string, rev: string) => void
+  onDirHistory: (dir: string) => void
 }
 
-export default function TreeView({ repo, rev, initialPath, onBlame }: Props) {
+export default function TreeView({ repo, rev, initialPath, onBlame, onDirHistory }: Props) {
   const toast = useToast()
   const [prefix, setPrefix] = useState('')
   const [entries, setEntries] = useState<TreeEntry[]>([])
@@ -69,7 +70,9 @@ export default function TreeView({ repo, rev, initialPath, onBlame }: Props) {
       </div>
       <div className="split">
         <div className="pane" style={{ flex: '0 0 40%' }}>
-          <div className="pane-head"><span>文件</span><span className="spacer" /><span className="dim">{shown.length} 项</span></div>
+          <div className="pane-head"><span>文件</span><span className="spacer" />
+            <button className="btn sm" onClick={() => onDirHistory(prefix)}>目录历史</button>
+            <span className="dim">{shown.length} 项</span></div>
           <div className="list">
             <div className="row row-head"><div style={{ width: 24 }} /><div className="col">名称</div><div style={{ width: 70 }}>大小</div></div>
             {shown.length === 0 && <Empty text={loading ? '加载中…' : '空目录'} />}

@@ -518,6 +518,17 @@ body.dragging * { cursor: ns-resize !important; }
 .conflict-line.marker { color: var(--yellow); background: var(--bg3); font-weight: 600; }
 .conflict-line.resolved { background: rgba(78,201,176,.12); }
 .conflict-tools { display: flex; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--border0); }
+.conflict-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border0); background: var(--tool-bar); }
+.conflict-editor { display: flex; flex-direction: column; min-height: 500px; }
+.conflict-editor .conflict-panes { flex: 1; min-height: 340px; max-height: 460px; }
+.conflict-line { align-items: center; gap: 8px; padding: 0 6px; }
+.conflict-line .line-no { width: 34px; min-width: 34px; text-align: right; color: var(--fg3); user-select: none; }
+.conflict-line .line-text { flex: 1; white-space: pre; }
+.conflict-code.clickable .conflict-line { cursor: pointer; }
+.conflict-line[data-region].active { outline: 1px solid var(--accent); }
+.conflict-region-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 0; }
+.conflict-region-item { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--border2); border-radius: 4px; }
+.conflict-region-item.active { border-color: var(--accent); background: rgba(0,120,212,.1); }
 
 /* 性能：大列表 CSS containment */
 .list, .commit-list-pane, .commit-detail-pane, .filter-tree, .diff-body { contain: layout style; }

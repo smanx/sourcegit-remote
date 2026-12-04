@@ -17,10 +17,12 @@ export default function ToolsView({ repo }: Props) {
   const [configKey, setConfigKey] = useState('')
   const [configValue, setConfigValue] = useState('')
   const [assumeFiles, setAssumeFiles] = useState<string[]>([])
+  const [bisectInfo, setBisectInfo] = useState<{ state: string; head: string } | null>(null)
 
   const load = () => {
     api.config(repo.id).then(setConfig).catch(() => {})
     api.assumeUnchangedFiles(repo.id).then(setAssumeFiles).catch(() => {})
+    api.bisectState(repo.id).then(setBisectInfo).catch(() => {})
   }
   useEffect(load, [repo.id])
 
@@ -72,6 +74,19 @@ export default function ToolsView({ repo }: Props) {
             <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(selected.run)}>执行</button>
           </>}
           {result && <pre className="mono" style={{ whiteSpace: 'pre-wrap', background: 'var(--bg2)', padding: 12, borderRadius: 4, maxHeight: 240, overflow: 'auto' }}>{result}</pre>}
+
+          {bisectInfo && bisectInfo.state !== 'none' && (
+            <div style={{ border: '1px solid var(--yellow)', borderRadius: 4, padding: 10, background: 'rgba(220,220,170,.08)' }}>
+              <div style={{ fontWeight: 600 }}>Bisect 进行中</div>
+              <div className="dim" style={{ fontSize: 12 }}>
+                状态：{bisectInfo.state === 'waiting-first-bad' ? '等待标记第一个 bad' : bisectInfo.state === 'waiting-first-good' ? '等待标记第一个 good' : '等待标记当前提交'} · HEAD {bisectInfo.head?.slice(0, 8)}
+              </div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                {['bad', 'good', 'skip'].map(a => <button key={a} className="btn sm" disabled={busy} onClick={() => run(() => api.bisect(repo.id, a))}>{a}</button>)}
+                <button className="btn sm danger" disabled={busy} onClick={() => run(() => api.bisect(repo.id, 'reset'))}>reset</button>
+              </div>
+            </div>
+          )}
 
           <div style={{ borderTop: '1px solid var(--border0)', paddingTop: 14, fontWeight: 600 }}>Git 配置（本地）</div>
           <div style={{ display: 'flex', gap: 8 }}>

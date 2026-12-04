@@ -38,13 +38,13 @@
 | CommitDetail（INFORMATION/CHANGES/FILES） | ✅ | |
 | WorkingCopy + ChangeCollectionView（列表/网格/树） | ✅ | |
 | DiffView（文本/行内高亮/选中行 patch） | ✅ | |
-| DiffView（图片/二进制/LFS/子模块） | ⚠️ | 二进制占位，图片四模式未做 |
-| MergeConflictEditor | ⚠️ | 三栏 + 解决按钮，无 minimap/滚动同步 |
+| DiffView（图片/二进制/LFS/子模块） | ⚠️ | 二进制显示 hash；图片四模式推迟（见 ALIGNMENT-ANALYSIS.md） |
+| MergeConflictEditor | ✅/⚠️ | 三栏对齐 + 逐冲突 our/theirs/both + 导航；无 minimap/滚动同步 |
 | Blame | ✅/⚠️ | 基础 blame 已做，分组着色/导航历史未做 |
 | BranchTree / TagsView | ✅/⚠️ | 树形 + Pin + 右键菜单，标签树折叠未做 |
 | SubmodulesView / Worktree | ✅ | |
 | Compare / RevisionCompare | ✅ | CHANGES/COMMITS + 挑取 |
-| FileHistories / DirHistories | ✅/❌ | 文件历史已做，目录历史未做 |
+| FileHistories / DirHistories | ✅ | 文件历史 + 目录历史均已做 |
 | Statistics（柱状图 + 饼图） | ✅ | SVG 自绘 |
 | Preferences（10 分区） | ✅/⚠️ | 配置项部分简化 |
 | Hotkeys / 命令面板 | ✅/⚠️ | 主要快捷键 + 统一命令面板 |
@@ -55,7 +55,7 @@
 
 | 功能 | 状态 | 备注 |
 | ---- | ---- | ---- |
-| 17 语言本地化 | ✅ | 资源完整提取，动态加载 |
+| 17 语言本地化 | ✅/⚠️ | 资源完整提取并动态加载；核心导航/工具栏已接入，组件内文案部分仍为中文 |
 | 主题（深色/浅色） | ✅ | 原版色值精确对齐 |
 | 主题覆盖 JSON | ❌ | |
 | 自动刷新 Watcher | ✅ | fsnotify + 150ms 合并 + WS 推送 |

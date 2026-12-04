@@ -199,7 +199,21 @@ func (s *Server) fileContent(c *gin.Context) {
 		badRequest(c, "缺少 path 参数")
 		return
 	}
-	content, ext, err := git.FileContent(c.Request.Context(), repo.AbsPath, c.Query("rev"), p)
+	var content []byte
+	var ext string
+	var err error
+	if c.Query("worktree") == "1" {
+		// 直接读取工作区文件（含未解决的冲突标记），供冲突编辑器使用
+		target := filepath.Join(repo.AbsPath, p)
+		if !git.IsInside(repo.AbsPath, target) {
+			badRequest(c, "非法路径")
+			return
+		}
+		content, err = os.ReadFile(target)
+		ext = filepath.Ext(p)
+	} else {
+		content, ext, err = git.FileContent(c.Request.Context(), repo.AbsPath, c.Query("rev"), p)
+	}
 	if err != nil {
 		internalError(c, err)
 		return
@@ -335,9 +349,12 @@ func (s *Server) applyPatch(c *gin.Context) {
 }
 
 type commitRequest struct {
-	Message  string `json:"message"`
-	Amend    bool   `json:"amend"`
-	StageAll bool   `json:"stageAll"`
+	Message     string `json:"message"`
+	Amend       bool   `json:"amend"`
+	StageAll    bool   `json:"stageAll"`
+	SignOff     bool   `json:"signOff"`
+	NoVerify    bool   `json:"noVerify"`
+	ResetAuthor bool   `json:"resetAuthor"`
 }
 
 func (s *Server) commit(c *gin.Context) {
@@ -352,7 +369,7 @@ func (s *Server) commit(c *gin.Context) {
 	}
 	unlock := s.Locks.Lock(repo.ID)
 	defer unlock()
-	sha, err := git.CommitChanges(c.Request.Context(), repo.AbsPath, req.Message, req.Amend, req.StageAll)
+	sha, err := git.CommitChanges(c.Request.Context(), repo.AbsPath, req.Message, req.Amend, req.StageAll, req.SignOff, req.NoVerify, req.ResetAuthor)
 	if err != nil {
 		internalError(c, err)
 		return

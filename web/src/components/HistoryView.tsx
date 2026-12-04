@@ -69,6 +69,7 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
   const [resetMode, setResetMode] = useState('soft')
   const [signature, setSignature] = useState<CommitSignInfo | null>(null)
   const [containsRefs, setContainsRefs] = useState<Ref[]>([])
+  const [relationOpen, setRelationOpen] = useState(false)
   const [issueTrackers, setIssueTrackers] = useState<IssueTracker[]>([])
   const [remotes, setRemotes] = useState<Remote[]>([])
   const [searchResults, setSearchResults] = useState<Commit[] | null>(null)
@@ -164,7 +165,7 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
     } catch (e) { toast.error(e) }
   }
 
-  const layout = useMemo(() => generateGraph(filtered, firstParent, highlighting, new Set()), [filtered, firstParent, highlighting])
+  const layout = useMemo(() => generateGraph(filtered, firstParent, highlighting, selected ? new Set([selected]) : new Set()), [filtered, firstParent, highlighting, selected])
   const rowHeight = 30
 
   const runAction = async () => {
@@ -357,6 +358,8 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
                       {containsRefs.filter(r => !detail.commit.refs?.some(x => x.name === r.name && x.type === r.type)).slice(0, 8).map((r, i) => (
                         <span key={i} className={`badge ${r.type === 'tag' ? 'tag' : r.type === 'remote' ? 'remote' : 'head'}`}>{r.name}</span>
                       ))}
+                      {containsRefs.length > 8 && <button className="btn sm" onClick={() => setRelationOpen(true)}>+{containsRefs.length - 8} 更多</button>}
+                      <button className="btn sm" title="该提交包含于哪些分支/标签" onClick={() => setRelationOpen(true)}>关系追踪</button>
                     </span>
                   </div>
                   <div className="field-row">
@@ -434,6 +437,19 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
           {action.type === 'rebase' && (
             <div className="dim">将以当前分支为基准，把该提交作为 --onto 目标进行变基。</div>
           )}
+        </Modal>
+      )}
+      {relationOpen && (
+        <Modal title="该提交包含于" onClose={() => setRelationOpen(false)} width={520} footer={<button className="btn" onClick={() => setRelationOpen(false)}>关闭</button>}>
+          <div style={{ color: 'var(--fg2)', fontSize: 12, marginBottom: 8 }}>{shortSha(selected || '')} — {detail?.commit.subject || ''}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 300, overflow: 'auto' }}>
+            {containsRefs.length === 0 && <span className="dim">没有分支或标签包含此提交</span>}
+            {containsRefs.map((r, i) => (
+              <span key={i} className={`badge ${r.type === 'tag' ? 'tag' : r.type === 'remote' ? 'remote' : 'head'}`} style={{ fontSize: 12, padding: '3px 8px' }}>
+                <Icon name={r.type === 'tag' ? 'Tag' : 'Branch'} size={11} /> {r.name}
+              </span>
+            ))}
+          </div>
         </Modal>
       )}
       {confirmNode}

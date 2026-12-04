@@ -10,6 +10,7 @@ interface Props {
   theme: 'dark' | 'light'
   onThemeChange: (t: 'dark' | 'light') => void
   onLanguageChange?: (lang: string) => void
+  onLogout?: () => void
 }
 
 type Tab = 'general' | 'appearance' | 'git' | 'gpg' | 'integration' | 'custom' | 'ai' | 'credentials' | 'audit' | 'hotkeys'
@@ -22,7 +23,7 @@ const HOTKEYS = [
   { keys: 'Ctrl+↓ / ⇧+↓ / ⇧+↑', desc: 'Fetch / Pull / Push' }, { keys: 'F5', desc: '刷新仓库' },
 ]
 
-export default function SettingsView({ version, theme, onThemeChange, onLanguageChange }: Props) {
+export default function SettingsView({ version, theme, onThemeChange, onLanguageChange, onLogout }: Props) {
   const toast = useToast()
   const { confirm, node: confirmNode } = useConfirm()
   const [tab, setTab] = useState<Tab>('general')
@@ -61,10 +62,10 @@ export default function SettingsView({ version, theme, onThemeChange, onLanguage
   }
 
   const tabs: { key: Tab; label: string; icon: string }[] = [
-    { key: 'general', label: '常规', icon: 'Settings' }, { key: 'appearance', label: '外观', icon: 'Palette' },
+    { key: 'general', label: '常规', icon: 'Settings' }, { key: 'appearance', label: '外观', icon: 'Settings' },
     { key: 'git', label: 'Git', icon: 'Branch' }, { key: 'gpg', label: 'GPG', icon: 'CheckCircled' },
-    { key: 'integration', label: '集成', icon: 'Action' }, { key: 'custom', label: '自定义动作', icon: 'Bolt' },
-    { key: 'ai', label: 'AI', icon: 'AIAssist' }, { key: 'credentials', label: '凭据', icon: 'Key' },
+    { key: 'integration', label: '集成', icon: 'Action' }, { key: 'custom', label: '自定义动作', icon: 'Action' },
+    { key: 'ai', label: 'AI', icon: 'AIAssist' }, { key: 'credentials', label: '凭据', icon: 'Settings' },
     { key: 'audit', label: '审计', icon: 'Logs' }, { key: 'hotkeys', label: '快捷键', icon: 'Hotkeys' },
   ]
 
@@ -94,6 +95,9 @@ export default function SettingsView({ version, theme, onThemeChange, onLanguage
             <Field label="最大历史提交数"><input className="txt" type="number" value={prefs.maxHistory} onChange={e => update({ maxHistory: +e.target.value })} /></Field>
             <label className="checkbox"><input type="checkbox" checked={prefs.showAvatars} onChange={e => update({ showAvatars: e.target.checked })} />显示头像</label>
             <div className="dim">应用版本：{version?.version || '—'} · Git：{version?.git || '—'}</div>
+            {onLogout && <div style={{ borderTop: '1px solid var(--border0)', paddingTop: 12 }}>
+              <button className="btn" onClick={() => confirm('退出登录', '确定退出登录？', '退出').then(ok => { if (ok) onLogout() })}>退出登录</button>
+            </div>}
           </>}
 
           {tab === 'appearance' && <>

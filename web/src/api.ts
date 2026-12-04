@@ -56,6 +56,8 @@ export const api = {
   removeRepo: (id: string) => request<void>(`/api/repos/${id}`, { method: 'DELETE' }),
   browseFS: (path?: string) => request<{ path: string; parent: string; items: { name: string; path: string; dir: boolean; repo: boolean }[] }>(
     `/api/fs?path=${encodeURIComponent(path || '')}`),
+  prUrl: (url: string, branch: string) => request<{ url: string }>(
+    `/api/pr-url?url=${encodeURIComponent(url)}&branch=${encodeURIComponent(branch)}`),
 
   status: (id: string) => request<Status>(`/api/repos/${id}/status`),
   log: (id: string, params: { rev?: string; limit?: number; offset?: number; all?: boolean; firstParent?: boolean; paths?: string[] }) => {
@@ -75,6 +77,9 @@ export const api = {
   refsContains: (id: string, sha: string) => request<Ref[]>(`/api/repos/${id}/refs/contains?sha=${encodeURIComponent(sha)}`),
   fileHistory: (id: string, path: string, rev?: string) =>
     request<FileVersion[]>(`/api/repos/${id}/file/history?path=${encodeURIComponent(path)}&rev=${encodeURIComponent(rev || '')}`),
+  dirHistory: (id: string, dir: string) =>
+    request<Commit[]>(`/api/repos/${id}/dir/history?path=${encodeURIComponent(dir)}`),
+  bisectState: (id: string) => request<{ state: string; head: string }>(`/api/repos/${id}/bisect/state`),
   issueTrackers: (id: string) => request<IssueTracker[]>(`/api/repos/${id}/issuetrackers`),
   statistics: (id: string, mode: string, branch?: string, author?: string) =>
     request<StatisticsReport>(`/api/repos/${id}/statistics?mode=${mode}&branch=${encodeURIComponent(branch || '')}&author=${encodeURIComponent(author || '')}`),
@@ -111,8 +116,8 @@ export const api = {
   stage: (id: string, files: string[]) => request(`/api/repos/${id}/stage`, { method: 'POST', body: body({ files }) }),
   unstage: (id: string, files: string[]) => request(`/api/repos/${id}/unstage`, { method: 'POST', body: body({ files }) }),
   discard: (id: string, files: string[]) => request(`/api/repos/${id}/discard`, { method: 'POST', body: body({ files }) }),
-  commit: (id: string, message: string, amend = false, stageAll = false) =>
-    request<{ sha: string }>(`/api/repos/${id}/commit`, { method: 'POST', body: body({ message, amend, stageAll }) }),
+  commit: (id: string, message: string, amend = false, stageAll = false, opts?: { signOff?: boolean; noVerify?: boolean; resetAuthor?: boolean }) =>
+    request<{ sha: string }>(`/api/repos/${id}/commit`, { method: 'POST', body: body({ message, amend, stageAll, ...opts }) }),
   fetch: (id: string, req: { remote?: string; prune?: boolean; all?: boolean }) =>
     request(`/api/repos/${id}/fetch`, { method: 'POST', body: body(req) }),
   pull: (id: string, req: { remote?: string; branch?: string; rebase?: boolean }) =>
@@ -175,6 +180,10 @@ export const api = {
     request(`/api/repos/${id}/reset`, { method: 'POST', body: body({ rev, mode }) }),
   rebase: (id: string, onto: string, branch?: string) =>
     request<{ output: string }>(`/api/repos/${id}/rebase`, { method: 'POST', body: body({ onto, branch }) }),
+  rebaseTodoList: (id: string, onto: string) =>
+    request<Commit[]>(`/api/repos/${id}/rebase/todo?onto=${encodeURIComponent(onto)}`),
+  interactiveRebase: (id: string, onto: string, items: { action: string; sha: string; message: string }[]) =>
+    request<{ output: string }>(`/api/repos/${id}/rebase/interactive`, { method: 'POST', body: body({ onto, items }) }),
   rebaseAction: (id: string, action: string) => request(`/api/repos/${id}/rebase/action?action=${action}`, { method: 'POST' }),
   clean: (id: string, directories: boolean, force: boolean) =>
     request(`/api/repos/${id}/clean`, { method: 'POST', body: body({ directories, force }) }),
@@ -203,6 +212,18 @@ export const api = {
   gitflowConfig: (id: string) => request<Record<string, string>>(`/api/repos/${id}/gitflow`),
   gitflowInit: (id: string, cfg: any) => request(`/api/repos/${id}/gitflow/init`, { method: 'POST', body: body(cfg) }),
   gitflowAction: (id: string, req: any) => request(`/api/repos/${id}/gitflow/action`, { method: 'POST', body: body(req) }),
+  fetchInto: (id: string, remote: string, remoteBranch: string, localBranch: string) =>
+    request(`/api/repos/${id}/fetch-into`, { method: 'POST', body: body({ remote, remoteBranch, localBranch }) }),
+  checkoutDetach: (id: string, sha: string, force = false) =>
+    request(`/api/repos/${id}/checkout/detach`, { method: 'POST', body: body({ value: sha, force }) }),
+  checkoutSide: (id: string, files: string[], ours: boolean) =>
+    request(`/api/repos/${id}/checkout/side`, { method: 'POST', body: body({ files, ours }) }),
+  stashBranch: (id: string, name: string, index: number) =>
+    request(`/api/repos/${id}/stash/branch`, { method: 'POST', body: body({ name, index }) }),
+  stashClear: (id: string) => request(`/api/repos/${id}/stash/clear`, { method: 'DELETE' }),
+  pushTags: (id: string, remote = 'origin') => request(`/api/repos/${id}/push/tags?remote=${encodeURIComponent(remote)}`, { method: 'POST' }),
+  deleteRemoteBranch: (id: string, remote: string, branch: string) =>
+    request(`/api/repos/${id}/remote-branch?remote=${encodeURIComponent(remote)}&branch=${encodeURIComponent(branch)}`, { method: 'DELETE' }),
 }
 
 export function connectWS(onEvent: (e: ProgressEvent) => void): () => void {
