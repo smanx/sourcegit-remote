@@ -1,0 +1,9 @@
+data/
+.env
+server.exe
+*.exe
+node_modules/
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+.DS_Store

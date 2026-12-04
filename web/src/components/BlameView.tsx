@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api'
+import type { BlameLine, Repo } from '../types'
+import { Empty, shortSha, useToast } from './common'
+
+interface Props {
+  repo: Repo
+  path: string
+  rev?: string
+}
+
+export default function BlameView({ repo, path, rev }: Props) {
+  const toast = useToast()
+  const [lines, setLines] = useState<BlameLine[]>([])
+  const [loading, setLoading] = useState(false)
+  const [filter, setFilter] = useState('')
+  const [selectedSha, setSelectedSha] = useState<string | null>(null)
+
+  useEffect(() => {
+    setLoading(true)
+    api.blame(repo.id, path, rev).then(setLines).catch(toast.error).finally(() => setLoading(false))
+  }, [repo.id, path, rev])
+
+  const colors = ['#4a9eff', '#4ec9b0', '#dcdcaa', '#c586c0', '#ce9178', '#569cd6', '#9cdcfe', '#b5cea8']
+  const shaColor = (sha: string) => {
+    let h = 0
+    for (let i = 0; i < sha.length; i++) h = (h * 31 + sha.charCodeAt(i)) | 0
+    return colors[Math.abs(h) % colors.length]
+  }
+
+  const shown = filter.trim()
+    ? lines.filter(l => (l.author + l.sha + l.summary + l.content).toLowerCase().includes(filter.trim().toLowerCase()))
+    : lines
+
+  if (loading) return <div className="loading">加载中…</div>
+  if (lines.length === 0) return <Empty text="无法获取 Blame 数据" />
+
+  return (
+    <div className="content">
+      <div className="toolbar" style={{ height: 34, minHeight: 34 }}>
+        <span className="mono">{path}</span>
+        <span className="dim">@ {rev || 'HEAD'}</span>
+        <div className="spacer" />
+        <input className="txt" placeholder="筛选…" value={filter} onChange={e => setFilter(e.target.value)} style={{ width: 180, height: 26 }} />
+        <span className="dim">{shown.length} 行</span>
+      </div>
+      <div className="list">
+        <div className="blame-line" style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg2)', fontWeight: 600 }}>
+          <div className="blame-sha">提交</div><div className="blame-author">作者</div><div className="blame-text">内容</div>
+        </div>
+        {shown.map((l, i) => (
+          <div key={i} className={`blame-line ${selectedSha === l.sha ? 'selected' : ''}`}
+            onClick={() => setSelectedSha(l.sha === selectedSha ? null : l.sha)}>
+            <div className="blame-sha" title={l.summary} style={{ color: shaColor(l.sha || '') }}>
+              {l.boundary ? '^' : ''}{shortSha(l.sha, 7)}
+            </div>
+            <div className="blame-author" title={`${l.author} <${l.email}>\n${l.summary}\n${l.time}`}>{l.author}</div>
+            <div className="blame-text">{l.content}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

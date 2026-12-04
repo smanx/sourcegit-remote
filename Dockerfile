@@ -1,0 +1,31 @@
+# Stage 1: 构建前端
+FROM node:22-alpine AS web-builder
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ .
+RUN npm run build
+
+# Stage 2: 构建 Go 二进制
+FROM golang:1.25-alpine AS go-builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=web-builder /webembed/dist ./webembed/dist
+RUN CGO_ENABLED=0 go build -o /out/server ./cmd/server
+
+# Stage 3: 运行
+FROM alpine:3.20
+RUN apk add --no-cache git git-lfs openssh-client gnupg ca-certificates tini \
+ && addgroup -S sg && adduser -S -G sg -h /home/sg sg \
+ && mkdir -p /home/sg && chown -R sg:sg /home/sg
+COPY --from=go-builder /out/server /server
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /server /entrypoint.sh
+USER sg
+ENV HOME=/home/sg
+VOLUME /repos
+VOLUME /data
+EXPOSE 8080
+ENTRYPOINT ["/sbin/tini", "--", "/entrypoint.sh"]
