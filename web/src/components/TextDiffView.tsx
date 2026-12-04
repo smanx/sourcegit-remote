@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { DiffFile, DiffLine } from '../types'
 import { inlineCompare, type InlineChange } from '../inlineDiff'
 import { generatePatch, flattenDiff } from '../patchGenerator'
+import ContextMenu, { openMenu, type MenuItem } from './ContextMenu'
 
 interface Props {
   file: DiffFile
@@ -44,6 +45,7 @@ function renderHighlighted(text: string, ranges: { start: number; count: number 
 export default function TextDiffView({ file, onApplyPatch, onBlame }: Props) {
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
 
   const flat = useMemo(() => flattenDiff(file), [file])
 
@@ -119,7 +121,17 @@ export default function TextDiffView({ file, onApplyPatch, onBlame }: Props) {
           const cls = l.kind === 'meta' ? 'diff-hunk-header' : l.kind === 'add' ? 'add' : l.kind === 'del' ? 'del' : ''
           return (
             <div key={i} className={`diff-line ${cls} ${isSel ? 'selected' : ''}`}
-              onClick={e => toggle(i, e.shiftKey)}>
+              onClick={e => toggle(i, e.shiftKey)}
+              onContextMenu={e => {
+                const lineText = l.content
+                openMenu(e, setMenu, [
+                  { label: '复制', icon: 'Copy', run: () => navigator.clipboard?.writeText(lineText) },
+                  { label: '复制为补丁', icon: 'Copy', run: () => {
+                    const patch = generatePatch({ file, start: i, end: i })
+                    if (patch) navigator.clipboard?.writeText(patch)
+                  } },
+                ])
+              }}>
               <div className="diff-sign">{l.kind === 'add' ? '+' : l.kind === 'del' ? '-' : l.kind === 'meta' ? '@' : ' '}</div>
               <div className="diff-text">
                 {l.kind === 'add'
@@ -132,6 +144,7 @@ export default function TextDiffView({ file, onApplyPatch, onBlame }: Props) {
           )
         })}
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

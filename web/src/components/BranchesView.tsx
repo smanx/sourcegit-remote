@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
 import Icon from '../icons'
+import ContextMenu, { openMenu, type MenuItem } from './ContextMenu'
 import type { Branch, Repo, Stash, Tag } from '../types'
 import { Empty, Field, Modal, formatTime, shortSha, useConfirm, useToast } from './common'
 
@@ -129,7 +130,88 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
     }) },
   ]
 
-  const [menu, setMenu] = useState<{ x: number; y: number; items: { label: string; icon?: string; danger?: boolean; run: () => void }[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+
+  // Tag 右键（原版 TagsView.OnTagsContextRequested）
+  const tagMenu = (t: Tag): MenuItem[] => [
+    { label: '新建分支...', icon: 'Branch.Add', run: () => openModal('branch', { target: t.hash }) },
+    { label: '检出标签...', icon: 'Detached', run: () => run(() => api.checkoutDetach(repo.id, t.hash), '已检出') },
+    { separator: true },
+    { label: `推送 ${t.name}...`, icon: 'Push', disabled: remotes.length === 0, run: () => run(() => api.pushTags(repo.id, remotes[0]?.name || 'origin'), '已推送') },
+    { label: `删除 ${t.name}...`, icon: 'Clear', danger: true, run: () => confirm('删除标签', `删除 ${t.name}？`, '删除', true).then(ok => { if (ok) run(() => api.deleteTag(repo.id, t.name), '已删除') }) },
+    { separator: true },
+    { label: '与当前 HEAD 比较', icon: 'Compare', run: () => toast.push('请在版本比较页选择', 'info') },
+    { separator: true },
+    { label: '存档(archive)...', icon: 'Archive', run: () => {
+      const p = prompt('归档文件路径', `archive-${t.name}.zip`)
+      if (p) run(() => api.archive(repo.id, t.hash, p, 'zip'), '已归档')
+    } },
+    { separator: true },
+    { label: '复制标签名', icon: 'Copy', run: () => navigator.clipboard?.writeText(t.name) },
+    ...(t.message ? [{ label: '复制标签信息', icon: 'Copy', run: () => navigator.clipboard?.writeText(t.message!) }] : []),
+  ]
+
+  // Remote 右键（原版 BranchTree.CreateContextMenuForRemote）
+  const remoteMenu = (r: { name: string; url: string; pushURL?: string }): MenuItem[] => [
+    { label: '在浏览器中打开', icon: 'OpenWith', run: () => {
+      const url = r.url.replace(/\.git$/, '').replace(/^git@([^:]+):/, 'https://$1/')
+      window.open(url, '_blank', 'noreferrer')
+    } },
+    { label: '拉取(fetch)更新', icon: 'Fetch', run: () => run(() => api.fetch(repo.id, { remote: r.name }), '已获取') },
+    { label: '清理远程已删除分支', icon: 'Clean', run: () => run(() => api.remotePrune(repo.id, r.name), '已清理') },
+    { separator: true },
+    { label: '编辑...', icon: 'Edit', run: () => openModal('remoteEdit', { name: r.name, value: r.url }) },
+    { label: '重命名...', icon: 'Rename', run: () => {
+      const n = prompt('新远程名', r.name)
+      if (n) run(() => api.remoteRename(repo.id, r.name, n), '已重命名')
+    } },
+    { label: '删除...', icon: 'Clear', danger: true, run: () => confirm('删除远程', `删除 ${r.name}？`, '删除', true).then(ok => { if (ok) run(() => api.remoteRemove(repo.id, r.name), '已删除') }) },
+    { separator: true },
+    { label: '复制远程地址', icon: 'Copy', run: () => navigator.clipboard?.writeText(r.url) },
+  ]
+
+  // Submodule 右键（原版 SubmodulesView.OnItemContextRequested）
+  const submoduleMenu = (s: { name: string; path: string; url: string; hash: string; status: string }): MenuItem[] => [
+    { label: '更新', icon: 'Loading', run: () => run(() => api.submoduleUpdate(repo.id, true, true), '已更新') },
+    { label: '修改远程地址', icon: 'Edit', run: () => {
+      const u = prompt('新 URL', s.url)
+      if (u) run(() => api.submoduleSetURL(repo.id, s.path, u), '已修改')
+    } },
+    { label: '修改跟踪分支', icon: 'Track', run: () => {
+      const b = prompt('分支名', 'main')
+      if (b) run(() => api.submoduleSetBranch(repo.id, s.path, b), '已修改')
+    } },
+    { label: '取消初始化', icon: 'Undo', run: () => toast.push('请通过高级工具执行 deinit', 'info') },
+    { label: '删除', icon: 'Clear', danger: true, run: () => confirm('删除子模块', `删除 ${s.path}？`, '删除', true).then(ok => { if (ok) run(() => api.submoduleRemove(repo.id, s.path), '已删除') }) },
+    { separator: true },
+    { label: '复制 SHA', icon: 'Copy', run: () => navigator.clipboard?.writeText(s.hash) },
+    { label: '复制 URL', icon: 'Copy', run: () => navigator.clipboard?.writeText(s.url) },
+  ]
+
+  // Worktree 右键（原版 Repository.OnWorktreeContextRequested）
+  const worktreeMenu = (w: { path: string; branch: string; locked: boolean }): MenuItem[] => [
+    { separator: true },
+    w.locked
+      ? { label: '解除工作树锁定', icon: 'Unlock', run: () => run(() => api.worktreeLock(repo.id, w.path, false), '已解锁') }
+      : { label: '锁定工作树', icon: 'Lock', run: () => run(() => api.worktreeLock(repo.id, w.path, true), '已锁定') },
+    { label: '移除工作树', icon: 'Clear', danger: true, run: () => confirm('移除工作树', `移除 ${w.path}？`, '移除', true).then(ok => { if (ok) run(() => api.worktreeRemove(repo.id, w.path, true), '已移除') }) },
+    { separator: true },
+    { label: '复制工作树路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(w.path) },
+  ]
+
+  // Stash 右键（原版 StashesPage.OnStashContextRequested）
+  const stashMenu = (s: Stash): MenuItem[] => [
+    { label: '应用(apply)', icon: 'CheckCircled', run: () => run(() => api.stashApply(repo.id, s.index, false), '已应用') },
+    { label: '检出新分支', icon: 'Branch.Add', run: () => openModal('stashBranch', { value: String(s.index) }) },
+    { label: '删除(drop)', icon: 'Clear', danger: true, run: () => run(() => api.stashDrop(repo.id, s.index), '已删除') },
+    { separator: true },
+    { label: '另存为补丁...', icon: 'Save', run: () => {
+      const p = prompt('补丁文件路径', `stash-${s.index}.patch`)
+      if (p) run(() => api.saveStashPatch(repo.id, s.index, p), '已保存')
+    } },
+    { separator: true },
+    { label: '复制描述信息', icon: 'Copy', run: () => navigator.clipboard?.writeText(s.message) },
+  ]
   useEffect(() => {
     if (!menu) return
     const close = () => setMenu(null)
@@ -190,7 +272,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
           <>
             <div className="row row-head"><div style={{ width: 200 }}>标签</div><div style={{ width: 90 }}>提交</div><div className="col">说明</div><div style={{ width: 70 }} /></div>
             {tags.length === 0 && <Empty text="没有标签" />}
-            {tags.map(t => <div key={t.name} className="row">
+            {tags.map(t => <div key={t.name} className="row" onContextMenu={e => openMenu(e, setMenu, tagMenu(t))}>
               <div style={{ width: 200 }}>🏷 {t.name} {t.isAnnotated && <span className="badge tag">附注</span>}</div>
               <div className="col mono dim" style={{ width: 90 }}>{shortSha(t.hash)}</div>
               <div className="col dim">{t.message}</div>
@@ -205,7 +287,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
           <>
             <div className="row row-head"><div style={{ width: 160 }}>名称</div><div className="col">URL</div><div className="col">Push URL</div><div style={{ width: 200 }} /></div>
             {remotes.length === 0 && <Empty text="没有远程仓库" />}
-            {remotes.map(r => <div key={r.name} className="row">
+            {remotes.map(r => <div key={r.name} className="row" onContextMenu={e => openMenu(e, setMenu, remoteMenu(r))}>
               <div className="col mono" style={{ width: 160 }}>{r.name}</div>
               <div className="col mono dim" title={r.url}>{r.url}</div>
               <div className="col mono dim">{r.pushURL || '—'}</div>
@@ -223,7 +305,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
           <>
             <div className="row row-head"><div style={{ width: 80 }}>编号</div><div className="col">说明</div><div style={{ width: 130 }}>时间</div><div style={{ width: 170 }} /></div>
             {stashes.length === 0 && <Empty text="没有储藏" />}
-            {stashes.map(s => <div key={s.index} className="row">
+            {stashes.map(s => <div key={s.index} className="row" onContextMenu={e => openMenu(e, setMenu, stashMenu(s))}>
               <div style={{ width: 80 }} className="mono dim">stash@{s.index}</div>
               <div className="col" title={s.sha}>{s.message}</div>
               <div className="dim" style={{ width: 130, fontSize: 11 }}>{formatTime(s.time)}</div>
@@ -241,7 +323,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
           <>
             <div className="row row-head"><div className="col" style={{ width: 220 }}>路径</div><div className="col">URL</div><div style={{ width: 90 }}>提交</div><div style={{ width: 100 }}>状态</div><div style={{ width: 90 }} /></div>
             {subs.length === 0 && <Empty text="没有子模块" />}
-            {subs.map(s => <div key={s.path} className="row">
+            {subs.map(s => <div key={s.path} className="row" onContextMenu={e => openMenu(e, setMenu, submoduleMenu(s))}>
               <div className="col" style={{ width: 220 }}>▣ {s.path}</div>
               <div className="col mono dim">{s.url}</div>
               <div className="mono dim" style={{ width: 90 }}>{shortSha(s.hash)}</div>
@@ -257,7 +339,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
           <>
             <div className="row row-head"><div className="col" style={{ width: 300 }}>路径</div><div style={{ width: 140 }}>分支</div><div style={{ width: 90 }}>HEAD</div><div style={{ width: 160 }} /></div>
             {worktrees.length === 0 && <Empty text="没有 worktree" />}
-            {worktrees.map(w => <div key={w.path} className="row">
+            {worktrees.map(w => <div key={w.path} className="row" onContextMenu={e => openMenu(e, setMenu, worktreeMenu(w))}>
               <div className="col mono" style={{ width: 300 }} title={w.path}>{w.bare ? '🌐' : '▣'} {w.path}</div>
               <div style={{ width: 140 }} className="mono">{w.branch || (w.detached ? 'detached' : '—')}</div>
               <div className="mono dim" style={{ width: 90 }}>{shortSha(w.head)}</div>
@@ -270,13 +352,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
         )}
       </div>
 
-      {menu && (
-        <div className="context-menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 220) }} onClick={e => e.stopPropagation()}>
-          {menu.items.map((item, i) => <div key={i} className={`context-item ${item.danger ? 'danger' : ''}`} onClick={() => { item.run(); setMenu(null) }}>
-            {item.icon && <Icon name={item.icon} size={13} />}<span>{item.label}</span>
-          </div>)}
-        </div>
-      )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
 
       {modal && (
         <Modal title={{

@@ -5,6 +5,7 @@ import type { DiffFile, Repo, Status, StatusEntry } from '../types'
 import { Empty, Field, Modal, useConfirm, useToast } from './common'
 import DiffView from './DiffView'
 import ConflictEditor from './ConflictEditor'
+import ContextMenu, { openMenu, type MenuItem } from './ContextMenu'
 import { TemplateEngine } from '../template'
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
   onChange: () => void
   onOpenDiff: (file: string, kind: string) => void
   onOpenBlame: (path: string) => void
+  onFileHistory?: (path: string) => void
 }
 
 type ViewMode = 'list' | 'grid' | 'tree'
@@ -44,7 +46,7 @@ function buildTree(entries: StatusEntry[]) {
   return root
 }
 
-export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenBlame }: Props) {
+export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenBlame, onFileHistory }: Props) {
   const toast = useToast()
   const { confirm, node: confirmNode } = useConfirm()
   const [message, setMessage] = useState('')
@@ -64,6 +66,7 @@ export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenB
   const [templateOpen, setTemplateOpen] = useState(false)
   const [templates, setTemplates] = useState<{ name: string; content: string }[]>([])
   const [conflictPath, setConflictPath] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
 
   useEffect(() => { setSelectedUnstaged(new Set()); setSelectedStaged(new Set()); setMessage('') }, [repo.id])
 
@@ -110,6 +113,65 @@ export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenB
     toast.push(`已提交 ${r.sha.slice(0, 8)}`, 'success')
   })
 
+  // 工作区文件右键菜单（对应原版 WorkingCopy.CreateContextMenuForUnstaged/StagedChanges）
+  const buildChangeMenu = (e: StatusEntry, isStaged: boolean): MenuItem[] => {
+    const files = [e.path]
+    const isConflict = e.index === 'U' || e.worktree === 'U' || (e.index === 'A' && e.worktree === 'A')
+    const items: MenuItem[] = []
+
+    if (isConflict) {
+      items.push(
+        { label: '使用 THEIRS (checkout --theirs)', icon: 'Incoming', run: () => run(() => api.checkoutSide(repo.id, files, false), '已使用 THEIRS') },
+        { label: '使用 MINE (checkout --ours)', icon: 'Local', run: () => run(() => api.checkoutSide(repo.id, files, true), '已使用 MINE') },
+        { separator: true },
+        { label: '解决冲突（内部工具）', icon: 'Conflict', run: () => setConflictPath(e.path) },
+        { separator: true },
+      )
+    }
+
+    if (isStaged) {
+      items.push(
+        { label: '从暂存中移除', icon: 'File.Remove', shortcut: 'Enter', run: () => run(() => api.unstage(repo.id, files)) },
+        { label: '贮藏...', icon: 'Stashes.Add', run: () => run(() => api.stash(repo.id, '', false, files), '已贮藏') },
+        { label: '另存为补丁...', icon: 'Save', run: () => {
+          const p = prompt('补丁文件路径', `${e.path.replace(/[\\/]/g, '_')}.patch`)
+          if (p) run(() => api.savePatch(repo.id, p, true, files), '补丁已保存')
+        } },
+      )
+    } else {
+      items.push(
+        { label: '暂存(add)', icon: 'File.Add', shortcut: 'Enter', run: () => run(() => api.stage(repo.id, files)) },
+        { label: '放弃更改...', icon: 'Undo', shortcut: 'Delete', run: () => confirm('放弃改动', `确定丢弃 ${e.path} 的改动？`, '丢弃', true).then(ok => { if (ok) run(() => api.discard(repo.id, files)) }) },
+        { label: '贮藏...', icon: 'Stashes.Add', run: () => run(() => api.stash(repo.id, '', false, files), '已贮藏') },
+        { label: '另存为补丁...', icon: 'Save', run: () => {
+          const p = prompt('补丁文件路径', `${e.path.replace(/[\\/]/g, '_')}.patch`)
+          if (p) run(() => api.savePatch(repo.id, p, false, files), '补丁已保存')
+        } },
+      )
+      if (e.index !== '?') {
+        items.push(
+          { separator: true },
+          { label: '不跟踪此文件的更改', icon: 'File.Ignore', run: () => run(() => api.assumeUnchanged(repo.id, e.path, true), '已标记') },
+        )
+      }
+    }
+
+    const ext = e.path.includes('.') ? e.path.slice(e.path.lastIndexOf('.')) : ''
+    items.push(
+      { separator: true },
+      { label: ext ? `Git Ignore 子菜单（${ext}）` : 'Git Ignore', icon: 'GitIgnore', submenu: ext ? [
+        { label: `忽略所有 *${ext} 文件`, run: () => toast.push('需编辑 .gitignore', 'info') },
+      ] : [{ label: '忽略此文件', run: () => toast.push('需编辑 .gitignore', 'info') }] },
+      { separator: true },
+      { label: '文件历史', icon: 'Histories', run: () => onFileHistory?.(e.path) },
+      { label: 'Blame (HEAD-only)', icon: 'Blame', run: () => onOpenBlame(e.path) },
+      { separator: true },
+      { label: '复制路径', icon: 'Copy', shortcut: 'Ctrl+C', run: () => navigator.clipboard?.writeText(e.path) },
+      { label: '复制完整路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(`${repo.absPath}/${e.path}`) },
+    )
+    return items
+  }
+
   const renderChangeRow = (e: StatusEntry, isStaged: boolean) => {
     const code = isStaged ? e.index : (e.worktree !== ' ' ? e.worktree : e.index)
     const sel = isStaged ? selectedStaged : selectedUnstaged
@@ -125,7 +187,11 @@ export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenB
           api.diff(repo.id, { kind: isStaged ? 'staged' : 'unstaged', paths: [e.path] })
             .then(r => setPreview(r.files)).catch(() => {})
         }}
-        onDoubleClick={() => onOpenDiff(e.path, isStaged ? 'staged' : 'unstaged')}>
+        onDoubleClick={() => onOpenDiff(e.path, isStaged ? 'staged' : 'unstaged')}
+        onContextMenu={ev => {
+          if (!sel.has(e.path)) { setSel(new Set([e.path])) }
+          openMenu(ev, setMenu, buildChangeMenu(e, isStaged))
+        }}>
         <ChangeIcon code={code} />
         <span className="col mono" title={e.oldPath ? `${e.oldPath} → ${e.path}` : e.path}>{e.path}</span>
         <button className="btn sm" onClick={ev => {
@@ -314,6 +380,7 @@ export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenB
       {conflictPath && (
         <ConflictEditor repo={repo} path={conflictPath} onClose={() => setConflictPath(null)} onSaved={onChange} />
       )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {confirmNode}
     </div>
   )

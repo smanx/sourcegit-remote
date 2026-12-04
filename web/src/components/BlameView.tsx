@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { BlameLine, Repo } from '../types'
 import { Empty, shortSha, useToast } from './common'
+import ContextMenu, { openMenu } from './ContextMenu'
 
 interface Props {
   repo: Repo
@@ -15,6 +16,7 @@ export default function BlameView({ repo, path, rev }: Props) {
   const [loading, setLoading] = useState(false)
   const [filter, setFilter] = useState('')
   const [selectedSha, setSelectedSha] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: { label?: string; icon?: string; danger?: boolean; separator?: boolean; run?: () => void }[] } | null>(null)
 
   useEffect(() => {
     setLoading(true)
@@ -50,7 +52,12 @@ export default function BlameView({ repo, path, rev }: Props) {
         </div>
         {shown.map((l, i) => (
           <div key={i} className={`blame-line ${selectedSha === l.sha ? 'selected' : ''}`}
-            onClick={() => setSelectedSha(l.sha === selectedSha ? null : l.sha)}>
+            onClick={() => setSelectedSha(l.sha === selectedSha ? null : l.sha)}
+            onContextMenu={e => openMenu(e, setMenu as any, [
+              { label: '复制此行', icon: 'Copy', run: () => navigator.clipboard?.writeText(l.content) },
+              { label: '复制提交 SHA', icon: 'Copy', run: () => navigator.clipboard?.writeText(l.sha) },
+              { label: '复制提交信息', icon: 'Copy', run: () => navigator.clipboard?.writeText(`${shortSha(l.sha)} ${l.summary}`) },
+            ])}>
             <div className="blame-sha" title={l.summary} style={{ color: shaColor(l.sha || '') }}>
               {l.boundary ? '^' : ''}{shortSha(l.sha, 7)}
             </div>
@@ -59,6 +66,7 @@ export default function BlameView({ repo, path, rev }: Props) {
           </div>
         ))}
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

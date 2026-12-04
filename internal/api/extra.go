@@ -55,6 +55,18 @@ func (s *Server) savePatch(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
+func (s *Server) saveStashPatch(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	var req struct { Index int `json:"index"`; Value string `json:"value"` }
+	if err := c.ShouldBindJSON(&req); err != nil { badRequest(c, "请求格式错误"); return }
+	target := req.Value
+	if !isAbs(target) { target = repo.AbsPath + "/" + target }
+	if err := git.SaveStashPatch(c.Request.Context(), repo.AbsPath, req.Index, target); err != nil {
+		internalError(c, err); return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
 func (s *Server) archive(c *gin.Context) {
 	repo, ok := s.repoOr404(c); if !ok { return }
 	var req extraReq

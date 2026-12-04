@@ -161,8 +161,8 @@ export const api = {
   createTag: (id: string, name: string, target?: string, message?: string, annotated = false) =>
     request(`/api/repos/${id}/tags`, { method: 'POST', body: body({ name, target, message, annotated }) }),
   deleteTag: (id: string, name: string) => request(`/api/repos/${id}/tags?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
-  stash: (id: string, message: string, includeUntracked = false) =>
-    request(`/api/repos/${id}/stash`, { method: 'POST', body: body({ message, includeUntracked }) }),
+  stash: (id: string, message: string, includeUntracked = false, files?: string[]) =>
+    request(`/api/repos/${id}/stash`, { method: 'POST', body: body({ message, includeUntracked, files }) }),
   stashApply: (id: string, index: number, pop: boolean) =>
     request(`/api/repos/${id}/stash/apply?pop=${pop ? 1 : 0}`, { method: 'POST', body: body({ index }) }),
   stashDrop: (id: string, index: number) => request(`/api/repos/${id}/stash?index=${index}`, { method: 'DELETE' }),
@@ -199,7 +199,8 @@ export const api = {
   aiCommitMessage: (diff: string) => request<{ message: string }>('/api/ai/commit-message', { method: 'POST', body: body({ diff }) }),
   am: (id: string, req: any) => request(`/api/repos/${id}/am`, { method: 'POST', body: body(req) }),
   formatPatch: (id: string, rev: string, output: string) => request(`/api/repos/${id}/format-patch`, { method: 'POST', body: body({ rev, value: output }) }),
-  savePatch: (id: string, output: string, staged: boolean) => request(`/api/repos/${id}/save-patch`, { method: 'POST', body: body({ value: output, action: staged ? 'staged' : 'unstaged' }) }),
+  savePatch: (id: string, output: string, staged: boolean, paths?: string[]) => request(`/api/repos/${id}/save-patch`, { method: 'POST', body: body({ value: output, action: staged ? 'staged' : 'unstaged', paths }) }),
+  saveStashPatch: (id: string, index: number, output: string) => request(`/api/repos/${id}/save-stash-patch`, { method: 'POST', body: body({ index, value: output }) }),
   archive: (id: string, rev: string, output: string, format = 'zip') => request(`/api/repos/${id}/archive`, { method: 'POST', body: body({ rev, value: output, extra: format }) }),
   bisect: (id: string, action: string) => request<{ output: string }>(`/api/repos/${id}/bisect`, { method: 'POST', body: body({ action }) }),
   config: (id: string) => request<Record<string, string>>(`/api/repos/${id}/config`),

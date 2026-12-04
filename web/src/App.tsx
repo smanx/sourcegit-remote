@@ -204,6 +204,11 @@ export default function App() {
         onAdd={() => setAddModal(true)}
         onPalette={() => setPaletteOpen(true)}
         onSettings={() => setView('settings')}
+        onCloseOther={id => setOpenTabs(prev => prev.filter(x => x === id))}
+        onCloseRight={id => setOpenTabs(prev => {
+          const idx = prev.indexOf(id)
+          return idx < 0 ? prev : prev.slice(0, idx + 1)
+        })}
       />
 
       <div className="launcher-body">
@@ -254,11 +259,11 @@ export default function App() {
               )}
               <div className="repo-content">
                 {view === 'dashboard' && <HistoryView repo={repo} onOpenBlame={openBlame} onOpenFileHistory={openFileHistory} onRefresh={loadStatus} />}
-                {view === 'workingcopy' && <StatusView repo={repo} status={status} onChange={loadStatus} onOpenDiff={() => {}} onOpenBlame={p => openBlame(p)} />}
+                {view === 'workingcopy' && <StatusView repo={repo} status={status} onChange={loadStatus} onOpenDiff={() => {}} onOpenBlame={p => openBlame(p)} onFileHistory={p => { setFileHistoryPath(p); setView('filehistory') }} />}
                 {view === 'stashes' && <BranchesView key={branchesTab} repo={repo} initialTab={branchesTab} onRefresh={loadStatus} />}
                 {view === 'compare' && <CompareView repo={repo} />}
                 {view === 'statistics' && <StatisticsView repo={repo} />}
-                {view === 'tree' && <TreeView repo={repo} rev={status?.branch} onBlame={(p, r) => openBlame(p, r)} onDirHistory={d => { setDirHistoryPath(d); setView('dirhistory') }} />}
+                {view === 'tree' && <TreeView repo={repo} rev={status?.branch} onBlame={(p, r) => openBlame(p, r)} onDirHistory={d => { setDirHistoryPath(d); setView('dirhistory') }} onFileHistory={p => { setFileHistoryPath(p); setView('filehistory') }} />}
                 {view === 'dirhistory' && <DirHistoryView repo={repo} dir={dirHistoryPath} />}
                 {view === 'tools' && <ToolsView repo={repo} />}
                 {view === 'filehistory' && <FileHistoryView repo={repo} path={fileHistoryPath} />}

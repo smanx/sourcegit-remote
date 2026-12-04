@@ -126,6 +126,7 @@ func (s *Server) Router() *gin.Engine {
 			repos.POST("/:id/am", s.am)
 			repos.POST("/:id/format-patch", s.formatPatch)
 			repos.POST("/:id/save-patch", s.savePatch)
+			repos.POST("/:id/save-stash-patch", s.saveStashPatch)
 			repos.POST("/:id/archive", s.archive)
 			repos.POST("/:id/bisect", s.bisect)
 			repos.GET("/:id/config", s.configList)

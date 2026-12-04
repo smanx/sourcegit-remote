@@ -6,6 +6,7 @@ import { Empty, Field, Modal, formatTime, refBadges, shortSha, useConfirm, useTo
 import CommitGraphView, { generateGraph, type Highlighting } from './CommitGraph'
 import CommitMessage from './CommitMessage'
 import DiffView from './DiffView'
+import ContextMenu, { type MenuItem as CtxMenuItem } from './ContextMenu'
 
 interface Props {
   repo: Repo
@@ -22,7 +23,7 @@ const SEARCH_MODES = [
   { value: 'content', label: '内容' },
 ]
 
-type MenuItem = { label: string; icon?: string; danger?: boolean; run: () => void }
+type MenuItem = CtxMenuItem
 
 
 const AVATAR_COLORS = ['#4a6fa5', '#8c5a8c', '#5a8c6f', '#a5724a', '#4a8c8c', '#8c4a5a']
@@ -214,18 +215,42 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
     }
   }, [contextMenu])
 
-  const buildMenu = (sha: string): MenuItem[] => [
-    { label: 'Cherry-Pick', icon: 'CherryPick', run: () => setAction({ type: 'cherryPick', sha }) },
-    { label: '回滚 Revert', icon: 'Undo', run: () => setAction({ type: 'revert', sha }) },
-    { label: '合并 Merge', icon: 'Merge', run: () => setAction({ type: 'merge', sha }) },
-    { label: '变基到 Rebase onto', icon: 'Rebase', run: () => setAction({ type: 'rebase', sha }) },
-    { label: '', run: () => {} },
-    { label: '在此创建分支', icon: 'Branch.Add', run: () => { setActionValue(''); setAction({ type: 'branch', sha }) } },
-    { label: '在此创建标签', icon: 'Tag', run: () => { setActionValue(''); setAction({ type: 'tag', sha }) } },
-    { label: '', run: () => {} },
-    { label: '复制 SHA', icon: 'Copy', run: () => navigator.clipboard?.writeText(sha) },
-    { label: '重置到此处', icon: 'Reset', danger: true, run: () => setAction({ type: 'reset', sha }) },
-  ]
+  const buildMenu = (sha: string): MenuItem[] => {
+    const c = commits.find(x => x.sha === sha)
+    return [
+      { label: 'Cherry-Pick', icon: 'CherryPick', run: () => setAction({ type: 'cherryPick', sha }) },
+      { label: '回滚 Revert', icon: 'Undo', run: () => setAction({ type: 'revert', sha }) },
+      { label: '合并 Merge', icon: 'Merge', run: () => setAction({ type: 'merge', sha }) },
+      { label: '变基到 Rebase onto', icon: 'Rebase', run: () => setAction({ type: 'rebase', sha }) },
+      { separator: true },
+      { label: '在此创建分支', icon: 'Branch.Add', run: () => { setActionValue(''); setAction({ type: 'branch', sha }) } },
+      { label: '在此创建标签', icon: 'Tag', run: () => { setActionValue(''); setAction({ type: 'tag', sha }) } },
+      { label: '检出此提交 (detached)', icon: 'Detached', run: () => api.checkoutDetach(repo.id, sha).then(() => { onRefresh(); load() }).catch(toast.error) },
+      { separator: true },
+      { label: '与当前 HEAD 比较', icon: 'Compare', run: () => toast.push('请在版本比较页选择', 'info') },
+      { label: '存档(archive)...', icon: 'Archive', run: () => {
+        const p = prompt('归档文件路径', `archive-${sha.slice(0, 10)}.zip`)
+        if (p) api.archive(repo.id, sha, p, 'zip').then(() => toast.push('已归档', 'success')).catch(toast.error)
+      } },
+      { label: '另存为补丁...', icon: 'Save', run: () => {
+        const p = prompt('补丁文件路径', `commit-${sha.slice(0, 10)}.patch`)
+        if (p) api.formatPatch(repo.id, sha, p).then(() => toast.push('补丁已保存', 'success')).catch(toast.error)
+      } },
+      { separator: true },
+      { label: '复制', icon: 'Copy', submenu: [
+        { label: 'SHA - 主题', run: () => navigator.clipboard?.writeText(`${sha.slice(0, 10)} - ${c?.subject || ''}`) },
+        { separator: true },
+        { label: 'SHA', icon: 'Hash', run: () => navigator.clipboard?.writeText(sha) },
+        { label: '主题', icon: 'Subject', run: () => navigator.clipboard?.writeText(c?.subject || '') },
+        { label: '提交信息', icon: 'Message', run: () => navigator.clipboard?.writeText(`${c?.subject || ''}\n\n${c?.body || ''}`) },
+        { label: '作者', icon: 'User', run: () => navigator.clipboard?.writeText(`${c?.author.name || ''} <${c?.author.email || ''}>`) },
+        { label: '提交者', icon: 'User', run: () => navigator.clipboard?.writeText(`${c?.committer.name || ''} <${c?.committer.email || ''}>`) },
+        { label: '修改时间', icon: 'DateTime', run: () => navigator.clipboard?.writeText(c?.author.time || '') },
+        { label: '提交时间', icon: 'DateTime', run: () => navigator.clipboard?.writeText(c?.committer.time || '') },
+      ] },
+      { label: '重置到此处', icon: 'Reset', danger: true, run: () => setAction({ type: 'reset', sha }) },
+    ]
+  }
 
   return (
     <div className="content">
@@ -313,7 +338,7 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
           </div>
           <div className="list">
             {!detail ? <Empty text="选择一个提交查看详情" /> : detailTab === 'info' ? (
-              <div className="commit-info">
+              <div className="commit-info" onContextMenu={e => openContext(e, detail.commit.sha)}>
                 <div className="commit-info-author">
                   <Avatar name={detail.commit.author.name} size={40} />
                   <div>
@@ -396,19 +421,7 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
         </div>
       </div>
 
-      {contextMenu && (
-        <div className="context-menu" style={{ left: Math.min(contextMenu.x, window.innerWidth - 210), top: Math.min(contextMenu.y, window.innerHeight - 320) }}
-          onClick={e => e.stopPropagation()}>
-          {buildMenu(contextMenu.sha).map((item, i) => item.label === '' ? (
-            <div key={i} className="context-sep" />
-          ) : (
-            <div key={i} className={`context-item ${item.danger ? 'danger' : ''}`} onClick={() => { item.run(); setContextMenu(null) }}>
-              {item.icon && <Icon name={item.icon} size={13} />}
-              <span>{item.label}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {contextMenu && <ContextMenu x={contextMenu.x} y={contextMenu.y} items={buildMenu(contextMenu.sha)} onClose={() => setContextMenu(null)} />}
 
       {action && (
         <Modal title={{ cherryPick: '挑拣提交', revert: '回滚提交', reset: '重置到提交', merge: '合并提交', rebase: '变基到提交', branch: '在此创建分支', tag: '在此创建标签' }[action.type]}

@@ -227,13 +227,20 @@ func DeleteTag(ctx context.Context, path, name string) error {
 }
 
 // StashSave 储藏。
-func StashSave(ctx context.Context, path, message string, includeUntracked bool) error {
+func StashSave(ctx context.Context, path, message string, includeUntracked bool, files ...string) error {
 	args := []string{"stash", "push"}
 	if message != "" {
 		args = append(args, "-m", message)
 	}
 	if includeUntracked {
 		args = append(args, "-u")
+	}
+	if len(files) > 0 {
+		args = append(args, "--")
+		for _, f := range files {
+			if err := ValidatePath(f); err != nil { return err }
+			args = append(args, f)
+		}
 	}
 	_, _, err := Run(ctx, path, args...)
 	return err

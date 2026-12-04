@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { Repo, TreeEntry } from '../types'
 import { Empty, formatTime, useToast } from './common'
+import ContextMenu, { openMenu, type MenuItem } from './ContextMenu'
 
 interface Props {
   repo: Repo
@@ -9,15 +10,17 @@ interface Props {
   initialPath?: string
   onBlame: (path: string, rev: string) => void
   onDirHistory: (dir: string) => void
+  onFileHistory?: (path: string) => void
 }
 
-export default function TreeView({ repo, rev, initialPath, onBlame, onDirHistory }: Props) {
+export default function TreeView({ repo, rev, initialPath, onBlame, onDirHistory, onFileHistory }: Props) {
   const toast = useToast()
   const [prefix, setPrefix] = useState('')
   const [entries, setEntries] = useState<TreeEntry[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [content, setContent] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [filter, setFilter] = useState('')
 
   useEffect(() => {
@@ -77,7 +80,28 @@ export default function TreeView({ repo, rev, initialPath, onBlame, onDirHistory
             <div className="row row-head"><div style={{ width: 24 }} /><div className="col">名称</div><div style={{ width: 70 }}>大小</div></div>
             {shown.length === 0 && <Empty text={loading ? '加载中…' : '空目录'} />}
             {shown.map(e => (
-              <div key={e.path} className={`row ${selected === e.path ? 'selected' : ''}`} onClick={() => open(e)} onDoubleClick={() => open(e)}>
+              <div key={e.path} className={`row ${selected === e.path ? 'selected' : ''}`} onClick={() => open(e)} onDoubleClick={() => open(e)}
+                onContextMenu={ev => {
+                  const items: MenuItem[] = e.type === 'tree' ? [
+                    { label: '目录历史', icon: 'Histories', run: () => onDirHistory(e.path) },
+                    { separator: true },
+                    { label: '复制相对路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(e.path) },
+                    { label: '复制完整路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(`${repo.absPath}/${e.path}`) },
+                  ] : [
+                    { label: '打开文件', icon: 'OpenWith', run: () => open(e) },
+                    { label: '另存为...', icon: 'Save', run: () => {
+                      const url = api.fileBlob(repo.id, rev || 'HEAD', e.path)
+                      const a = document.createElement('a'); a.href = url; a.download = e.name; a.click()
+                    } },
+                    { separator: true },
+                    { label: '文件历史', icon: 'Histories', run: () => onFileHistory?.(e.path) },
+                    { label: 'Blame', icon: 'Blame', run: () => onBlame(e.path, rev || 'HEAD') },
+                    { separator: true },
+                    { label: '复制相对路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(e.path) },
+                    { label: '复制完整路径', icon: 'Copy', run: () => navigator.clipboard?.writeText(`${repo.absPath}/${e.path}`) },
+                  ]
+                  openMenu(ev, setMenu, items)
+                }}>
                 <div style={{ width: 24 }}>{e.type === 'tree' ? '📁' : e.type === 'submodule' ? '▣' : '📄'}</div>
                 <div className="col mono">{e.name}</div>
                 <div className="dim" style={{ width: 70, textAlign: 'right' }}>{e.type === 'blob' ? formatSize(e.size || 0) : ''}</div>
@@ -101,6 +125,7 @@ export default function TreeView({ repo, rev, initialPath, onBlame, onDirHistory
           </div>
         </div>
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

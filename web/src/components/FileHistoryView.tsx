@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { FileVersion, Repo } from '../types'
 import { Empty, formatTime, shortSha, useToast } from './common'
+import ContextMenu, { openMenu } from './ContextMenu'
 import DiffView from './DiffView'
 import Icon from '../icons'
 
@@ -20,6 +21,7 @@ export default function FileHistoryView({ repo, path }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const [diff, setDiff] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: any[] } | null>(null)
 
   useEffect(() => {
     setLoading(true)
@@ -52,7 +54,11 @@ export default function FileHistoryView({ repo, path }: Props) {
             {versions.map((v, i) => (
               <div key={v.sha + i} className={`filehist-row ${selected === i ? 'selected' : ''}`}
                 style={{ padding: '6px 10px', cursor: 'pointer', borderBottom: '1px solid var(--border0)' }}
-                onClick={() => setSelected(i)}>
+                onClick={() => setSelected(i)}
+                onContextMenu={e => openMenu(e, setMenu as any, [
+                  { label: '复制提交 SHA', icon: 'Copy', run: () => navigator.clipboard?.writeText(v.sha) },
+                  { label: '复制提交信息', icon: 'Copy', run: () => navigator.clipboard?.writeText(v.subject) },
+                ])}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Avatar name={v.author.name} size={16} />
                   <span className="col">{v.author.name}</span>
@@ -70,6 +76,7 @@ export default function FileHistoryView({ repo, path }: Props) {
           <div className="list">{diff.length > 0 ? <DiffView files={diff} /> : <Empty text="选择版本查看差异" />}</div>
         </div>
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

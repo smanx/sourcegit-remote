@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -69,6 +70,13 @@ func SaveChangesAsPatch(ctx context.Context, path, outputFile string, staged boo
 	}
 	_, _, err := Run(ctx, path, args...)
 	return err
+}
+
+// SaveStashPatch 将储藏保存为 patch 文件（git stash show -p）。
+func SaveStashPatch(ctx context.Context, path string, index int, outputFile string) error {
+	out, _, err := Run(ctx, path, "stash", "show", "-p", fmt.Sprintf("stash@{%d}", index))
+	if err != nil { return err }
+	return os.WriteFile(outputFile, []byte(out), 0o644)
 }
 
 // ---------- Archive ----------

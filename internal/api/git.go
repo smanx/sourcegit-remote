@@ -555,9 +555,10 @@ func (s *Server) deleteTag(c *gin.Context) {
 }
 
 type stashRequest struct {
-	Message          string `json:"message"`
-	IncludeUntracked bool   `json:"includeUntracked"`
-	Index            int    `json:"index"`
+	Message          string   `json:"message"`
+	IncludeUntracked bool     `json:"includeUntracked"`
+	Index            int      `json:"index"`
+	Files            []string `json:"files"`
 }
 
 func (s *Server) stash(c *gin.Context) {
@@ -568,7 +569,7 @@ func (s *Server) stash(c *gin.Context) {
 	var req stashRequest
 	c.ShouldBindJSON(&req)
 	s.withLock(c, repo.ID, "stash.save", req.Message, func(ctx context.Context) error {
-		return git.StashSave(ctx, repo.AbsPath, req.Message, req.IncludeUntracked)
+		return git.StashSave(ctx, repo.AbsPath, req.Message, req.IncludeUntracked, req.Files...)
 	})
 }
 
