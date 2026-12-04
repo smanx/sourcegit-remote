@@ -3,15 +3,22 @@ import type { DiffFile } from '../types'
 import Icon from '../icons'
 import { Empty } from './common'
 import TextDiffView from './TextDiffView'
+import ImageDiffView from './ImageDiffView'
+import BinaryFileViewer from './BinaryFileViewer'
 
 interface Props {
   files: DiffFile[]
   onBlame?: (path: string) => void
   className?: string
   onApplyPatch?: (patch: string, reverse: boolean) => Promise<void>
+  repoId?: string
+  oldRev?: string
+  newRev?: string
 }
 
-export default function DiffView({ files, onBlame, className, onApplyPatch }: Props) {
+const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i
+
+export default function DiffView({ files, onBlame, className, onApplyPatch, repoId, oldRev, newRev }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [hideContext, setHideContext] = useState(false)
 
@@ -46,15 +53,24 @@ export default function DiffView({ files, onBlame, className, onApplyPatch }: Pr
             </div>
             {!isCollapsed && (
               <div>
-                {f.isBinary ? (
-                  <div className="diff-binary-view">
-                    <Icon name="Binary" size={48} />
-                    <div style={{ fontSize: 15, fontWeight: 600, marginTop: 8 }}>二进制文件</div>
-                    <div className="dim" style={{ fontSize: 11 }}>{f.path}</div>
-                    <div className="diff-binary-hashes">
-                      <span className="badge">旧 {f.oldHash?.slice(0, 8) || '—'}</span>
-                      <span className="badge">新 {f.newHash?.slice(0, 8) || '—'}</span>
+                {repoId && IMG_EXT.test(f.path) ? (
+                  <div style={{ padding: '0 10px 10px' }}>
+                    <ImageDiffView repoId={repoId} file={f} oldRev={oldRev} newRev={newRev} />
+                  </div>
+                ) : f.isBinary ? (
+                  <div>
+                    <div className="diff-binary-view">
+                      <Icon name="Binary" size={48} />
+                      <div style={{ fontSize: 15, fontWeight: 600, marginTop: 8 }}>二进制文件</div>
+                      <div className="dim" style={{ fontSize: 11 }}>{f.path}</div>
+                      <div className="diff-binary-hashes">
+                        <span className="badge">旧 {f.oldHash?.slice(0, 8) || '—'}</span>
+                        <span className="badge">新 {f.newHash?.slice(0, 8) || '—'}</span>
+                      </div>
                     </div>
+                    {repoId && <div style={{ padding: '0 10px 10px' }}>
+                      <BinaryFileViewer repoId={repoId} file={f} rev={newRev === 'WORKTREE' ? undefined : (newRev || 'HEAD')} worktree={newRev === 'WORKTREE'} />
+                    </div>}
                   </div>
                 ) : (f.hunks && f.hunks.length > 0) ? (
                   onApplyPatch ? (
@@ -91,7 +107,6 @@ export default function DiffView({ files, onBlame, className, onApplyPatch }: Pr
 
 /** 轻量语法着色：仅做常见 token 的着色，避免引入大型依赖。 */
 function highlightLine(text: string) {
-  // 保留纯文本，颜色由 CSS 处理；这里识别注释行做淡化
   const t = text.trimStart()
   if (t.startsWith('//') || t.startsWith('#') || t.startsWith('/*') || t.startsWith('*')) {
     return <span className="dim">{text}</span>

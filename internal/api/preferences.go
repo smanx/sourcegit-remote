@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"sourcegit-remote/internal/git"
 )
 
 // Preferences 全局设置（对应 SourceGit ViewModels/Preferences.cs 的子集）。
@@ -32,6 +32,7 @@ type Preferences struct {
 	AIKey           string `json:"aiKey"`
 	AIModel         string `json:"aiModel"`
 	AIPrompt        string `json:"aiPrompt"`
+	ThemeOverrides  string `json:"themeOverrides"`
 }
 
 func defaultPreferences() Preferences {
@@ -49,7 +50,6 @@ func (s *Server) getPreferences(c *gin.Context) {
 	if v := s.Store.Setting("preferences", ""); v != "" {
 		var saved Preferences
 		if err := json.Unmarshal([]byte(v), &saved); err == nil {
-			// 合并默认值（新增字段）
 			p = saved
 			if p.FontSize == 0 { p.FontSize = 13 }
 			if p.MaxHistory == 0 { p.MaxHistory = 2000 }
@@ -66,7 +66,6 @@ func (s *Server) getPreferences(c *gin.Context) {
 func (s *Server) putPreferences(c *gin.Context) {
 	var p Preferences
 	if err := c.ShouldBindJSON(&p); err != nil { badRequest(c, "请求格式错误"); return }
-	// 如果前端传回空密钥，保留已保存的密钥
 	existing := defaultPreferences()
 	if v := s.Store.Setting("preferences", ""); v != "" {
 		_ = json.Unmarshal([]byte(v), &existing)
@@ -78,10 +77,13 @@ func (s *Server) putPreferences(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-// aiCommitMessage 代理 OpenAI 兼容 API 生成提交信息（对应 SourceGit AI/Service.cs）。
+// aiCommitMessage 代理 OpenAI 兼容 API 生成提交信息（对应 SourceGit AI/Service.cs + Agent.cs）。
+// 支持 tool-calling 循环：模型可调用 GetDetailChangesInFile 读取暂存区某文件的详细 diff。
 func (s *Server) aiCommitMessage(c *gin.Context) {
 	var req struct {
-		Diff string `json:"diff" binding:"required"`
+		Diff    string `json:"diff"`
+		RepoID  string `json:"repoId"`
+		Changes string `json:"changes"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil { badRequest(c, "请求格式错误"); return }
 
@@ -92,38 +94,83 @@ func (s *Server) aiCommitMessage(c *gin.Context) {
 		return
 	}
 	endpoint := strings.TrimRight(p.AIEndpoint, "/") + "/chat/completions"
-	payload := map[string]any{
-		"model": p.AIModel,
-		"messages": []map[string]string{
-			{"role": "user", "content": p.AIPrompt + req.Diff},
+	client := &http.Client{Timeout: 120 * time.Second}
+
+	repoPath := ""
+	if req.RepoID != "" {
+		if r, ok := s.Store.GetRepo(req.RepoID); ok { repoPath = r.AbsPath }
+	}
+
+	userContent := p.AIPrompt + "\n"
+	if req.Changes != "" { userContent += "Changed files:\n" + req.Changes + "\n\n" }
+	userContent += req.Diff
+
+	messages := []map[string]any{{"role": "user", "content": userContent}}
+	tools := []map[string]any{{
+		"type": "function",
+		"function": map[string]any{
+			"name": "GetDetailChangesInFile",
+			"description": "Get the detailed staged diff for a specific file in the repository.",
+			"parameters": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"file": map[string]any{"type": "string", "description": "File path"},
+					"originalFile": map[string]any{"type": "string", "description": "Original path when renamed/copied"},
+				},
+				"required": []string{"file"},
+			},
 		},
-		"temperature": 0.2,
-	}
-	body, _ := json.Marshal(payload)
-	httpReq, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil { internalError(c, err); return }
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+p.AIKey)
+	}}
 
-	client := &http.Client{Timeout: 60 * time.Second}
-	resp, err := client.Do(httpReq)
-	if err != nil { internalError(c, err); return }
-	defer resp.Body.Close()
-	var result struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-		Error map[string]any `json:"error"`
+	for round := 0; round < 8; round++ {
+		payload := map[string]any{"model": p.AIModel, "messages": messages, "temperature": 0.2, "tools": tools}
+		body, _ := json.Marshal(payload)
+		httpReq, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil { internalError(c, err); return }
+		httpReq.Header.Set("Content-Type", "application/json")
+		httpReq.Header.Set("Authorization", "Bearer "+p.AIKey)
+		resp, err := client.Do(httpReq)
+		if err != nil { internalError(c, err); return }
+		var result struct {
+			Choices []struct {
+				Message struct {
+					Content   string `json:"content"`
+					ToolCalls []struct {
+						ID       string `json:"id"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"message"`
+				FinishReason string `json:"finish_reason"`
+			} `json:"choices"`
+			Error map[string]any `json:"error"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&result)
+		resp.Body.Close()
+		if err != nil { internalError(c, err); return }
+		if len(result.Choices) == 0 {
+			internalError(c, fmt.Errorf("AI 服务未返回内容: %v", result.Error)); return
+		}
+		msg := result.Choices[0].Message
+		if len(msg.ToolCalls) == 0 {
+			writeJSON(c, http.StatusOK, gin.H{"message": strings.TrimSpace(msg.Content)})
+			return
+		}
+		messages = append(messages, map[string]any{"role": "assistant", "content": msg.Content, "tool_calls": msg.ToolCalls})
+		for _, call := range msg.ToolCalls {
+			var out string
+			if call.Function.Name == "GetDetailChangesInFile" && repoPath != "" {
+				var args struct { File string `json:"file"`; OriginalFile string `json:"originalFile"` }
+				_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
+				diff, err := git.FileChangeForAI(c.Request.Context(), repoPath, args.File, args.OriginalFile)
+				if err != nil { out = "error: " + err.Error() } else { out = diff }
+			} else {
+				out = "unsupported tool or no repository context"
+			}
+			messages = append(messages, map[string]any{"role": "tool", "tool_call_id": call.ID, "content": out})
+		}
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil { internalError(c, err); return }
-	if len(result.Choices) == 0 {
-		internalError(c, fmt.Errorf("AI 服务未返回内容: %v", result.Error))
-		return
-	}
-	writeJSON(c, http.StatusOK, gin.H{"message": strings.TrimSpace(result.Choices[0].Message.Content)})
+	internalError(c, fmt.Errorf("AI tool-calling 超过最大轮数"))
 }
-
-// 确保 os 包被使用（未来扩展用）
-var _ = os.Getenv

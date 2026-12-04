@@ -430,7 +430,7 @@ export default function HistoryView({ repo, onOpenBlame, onOpenFileHistory, onRe
                 </div>
               </div>
             ) : detailTab === 'changes' ? (
-              detailDiff ? <DiffView files={detailDiff} onBlame={p => onOpenBlame(p, detail.commit.sha)} /> : <div className="dim" style={{ padding: 12 }}>加载中…</div>
+              detailDiff ? <DiffView files={detailDiff} repoId={repo.id} oldRev={detail.commit.parents[0] || 'HEAD^'} newRev={detail.commit.sha} onBlame={p => onOpenBlame(p, detail.commit.sha)} /> : <div className="dim" style={{ padding: 12 }}>加载中…</div>
             ) : (
               <div style={{ padding: 8 }}>
                 {detail.stats.map(s => (

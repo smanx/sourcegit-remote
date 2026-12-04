@@ -55,14 +55,19 @@ export default function App() {
   const loadStatusRef = useRef<(() => void) | null>(null)
 
   const [addModal, setAddModal] = useState(false)
+  const [initModal, setInitModal] = useState(false)
   const [cloneModal, setCloneModal] = useState(false)
   const [newBranchModal, setNewBranchModal] = useState(false)
   const [addPath, setAddPath] = useState('')
+  const [initPath, setInitPath] = useState('')
+  const [initBare, setInitBare] = useState(false)
   const [cloneUrl, setCloneUrl] = useState('')
   const [cloneTarget, setCloneTarget] = useState('')
   const [newBranch, setNewBranch] = useState('')
-  const [pathBrowser, setPathBrowser] = useState<{ mode: 'add' | 'clone' } | null>(null)
+  const [pathBrowser, setPathBrowser] = useState<{ mode: 'add' | 'clone' | 'init' } | null>(null)
   const [interactiveRebaseOpen, setInteractiveRebaseOpen] = useState(false)
+  const [logsOpen, setLogsOpen] = useState(false)
+  const [logs, setLogs] = useState<{ time: string; action: string; target: string; detail: string; user: string }[]>([])
   const [busy, setBusy] = useState(false)
 
   // 后端平台决定占位符（Docker/Linux 显示 /repos/...，Windows 显示 C:\...）
@@ -71,6 +76,19 @@ export default function App() {
   const clonePlaceholder = isWindows ? 'C:\\projects\\repo' : '/repos/repo'
 
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+
+  // 主题覆盖 JSON：把 {"--accent":"#f00",...} 注入为 CSS 变量（对应原项目 ThemeOverrides）
+  useEffect(() => {
+    api.preferences().then(p => {
+      if (!p.themeOverrides) return
+      try {
+        const obj = JSON.parse(p.themeOverrides) as Record<string, string>
+        let el = document.getElementById('sg-theme-overrides') as HTMLStyleElement | null
+        if (!el) { el = document.createElement('style'); el.id = 'sg-theme-overrides'; document.head.appendChild(el) }
+        el.textContent = `:root { ${Object.entries(obj).filter(([k, v]) => k.startsWith('--') && v).map(([k, v]) => `${k}: ${v};`).join(' ')} }`
+      } catch { /* 忽略非法 JSON */ }
+    }).catch(() => {})
+  }, [])
   useEffect(() => { localStorage.setItem('sg-tabs', JSON.stringify(openTabs)) }, [openTabs])
   useEffect(() => { if (activeId) localStorage.setItem('sg-repo', activeId) }, [activeId])
 
@@ -177,7 +195,9 @@ export default function App() {
     { label: '推送 Push', icon: 'Push', run: () => action(() => api.push(repo!.id, {}), '已推送') },
     { label: '新建分支', icon: 'Branch.Add', run: () => setNewBranchModal(true) },
     { label: '注册仓库', icon: 'Plus', run: () => setAddModal(true) },
+    { label: '初始化新仓库', icon: 'Plus', run: () => setInitModal(true) },
     { label: '克隆仓库', icon: 'Remote', run: () => setCloneModal(true) },
+    { label: '命令日志', icon: 'Logs', run: () => { api.audit().then(setLogs).catch(toast.error); setLogsOpen(true) } },
     { label: '全局设置', icon: 'Settings', run: () => setView('settings') },
     { label: '仓库配置', icon: 'Settings', run: () => setView('configure') },
     { label: '版本比较', icon: 'Merge', run: () => setView('compare') },
@@ -235,7 +255,7 @@ export default function App() {
               onStash={() => action(() => api.stash(repo.id, 'Web stash'), '已储藏')}
               onNewBranch={() => setNewBranchModal(true)}
               onClean={() => action(() => api.clean(repo.id, true, false), '已清理')}
-              onLogs={() => toast.push('命令日志已在下方状态栏输出')}
+              onLogs={() => { api.audit().then(setLogs).catch(toast.error); setLogsOpen(true) }}
               onStatistics={() => setView('statistics')}
               onLocateHead={() => setView('dashboard')}
               onOpenExternal={() => navigator.clipboard?.writeText(repo.absPath).then(() => toast.push('路径已复制', 'success'))}
@@ -333,6 +353,29 @@ export default function App() {
         </Modal>
       )}
 
+      {initModal && (
+        <Modal title="初始化新仓库" onClose={() => setInitModal(false)} footer={<>
+          <button className="btn" onClick={() => setInitModal(false)}>取消</button>
+          <button className="btn primary" disabled={busy || !initPath.trim()} onClick={async () => {
+            setBusy(true)
+            try {
+              await api.initRepo(initPath.trim(), initBare)
+              const r = await api.addRepo(initPath.trim())
+              setInitModal(false); setInitPath(''); setInitBare(false); await loadRepos()
+              setOpenTabs(prev => [...prev, r.id]); setActiveId(r.id); toast.push('仓库已初始化并注册', 'success')
+            } catch (e) { toast.error(e) } finally { setBusy(false) }
+          }}>初始化</button>
+        </>}>
+          <Field label="目录路径" hint="在该目录执行 git init；目录可不存在，将自动创建">
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input className="txt" autoFocus value={initPath} onChange={e => setInitPath(e.target.value)} placeholder={pathPlaceholder} style={{ flex: 1 }} />
+              <button className="btn" onClick={() => setPathBrowser({ mode: 'init' })}>浏览…</button>
+            </div>
+          </Field>
+          <label className="checkbox"><input type="checkbox" checked={initBare} onChange={e => setInitBare(e.target.checked)} />裸仓库 (--bare)</label>
+        </Modal>
+      )}
+
       {cloneModal && (
         <Modal title="克隆仓库" onClose={() => setCloneModal(false)} footer={<>
           <button className="btn" onClick={() => setCloneModal(false)}>取消</button>
@@ -370,9 +413,10 @@ export default function App() {
       {pathBrowser && (
         <Modal title="选择目录" onClose={() => setPathBrowser(null)} width={720} footer={null}>
           <PathBrowser
-            initialPath={pathBrowser.mode === 'add' ? addPath : cloneTarget}
+            initialPath={pathBrowser.mode === 'add' ? addPath : pathBrowser.mode === 'init' ? initPath : cloneTarget}
             onSelect={p => {
               if (pathBrowser.mode === 'add') setAddPath(p)
+              else if (pathBrowser.mode === 'init') setInitPath(p)
               else setCloneTarget(p)
               setPathBrowser(null)
             }}
@@ -385,6 +429,23 @@ export default function App() {
         <InteractiveRebase repo={repo} branches={branches}
           onClose={() => setInteractiveRebaseOpen(false)}
           onDone={() => { loadStatus(); toast.push('变基完成', 'success') }} />
+      )}
+
+      {logsOpen && (
+        <Modal title="命令日志" width={720} onClose={() => setLogsOpen(false)} footer={
+          <button className="btn" onClick={() => setLogsOpen(false)}>关闭</button>
+        }>
+          <div className="row row-head"><div style={{ width: 150 }}>时间</div><div style={{ width: 160 }}>操作</div><div className="col">目标</div><div className="col">详情</div></div>
+          <div style={{ maxHeight: 420, overflow: 'auto' }}>
+            {logs.length === 0 && <Empty text="暂无命令记录" />}
+            {[...logs].reverse().map((a, i) => <div key={i} className="row" style={{ fontSize: 11 }}>
+              <div className="dim" style={{ width: 150 }}>{new Date(a.time).toLocaleString()}</div>
+              <div className="mono" style={{ width: 160 }} title={a.action}>{a.action}</div>
+              <div className="col mono dim" title={a.target}>{a.target}</div>
+              <div className="col dim" title={a.detail}>{a.detail}</div>
+            </div>)}
+          </div>
+        </Modal>
       )}
 
       {confirmNode}

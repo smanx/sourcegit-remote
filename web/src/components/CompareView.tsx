@@ -150,7 +150,7 @@ export default function CompareView({ repo }: Props) {
           </div>
           <div className="pane" style={{ flex: 1 }}>
             <div className="pane-head"><span className="mono">{selected || '差异'}</span></div>
-            <div className="list">{diffFiles.length > 0 ? <DiffView files={diffFiles} /> : <Empty text="选择文件查看差异" />}</div>
+            <div className="list">{diffFiles.length > 0 ? <DiffView files={diffFiles} repoId={repo.id} oldRev={base || 'HEAD'} newRev={to} /> : <Empty text="选择文件查看差异" />}</div>
           </div>
         </div>
       ) : (

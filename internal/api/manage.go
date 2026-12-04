@@ -125,6 +125,16 @@ func (s *Server) submoduleSetBranch(c *gin.Context) {
 	})
 }
 
+// submoduleDeinit 反初始化子模块（对应原项目 DeinitSubmodule）。
+func (s *Server) submoduleDeinit(c *gin.Context) {
+	repo, ok := s.repoOr404(c); if !ok { return }
+	name := c.Query("name")
+	force := c.Query("force") == "1"
+	s.withLock(c, repo.ID, "submodule.deinit", name, func(ctx context.Context) error {
+		return git.SubmoduleDeinit(ctx, repo.AbsPath, name, force)
+	})
+}
+
 // ---------- Worktree ----------
 
 func (s *Server) worktrees(c *gin.Context) {

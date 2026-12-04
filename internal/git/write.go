@@ -310,17 +310,12 @@ func CherryPick(ctx context.Context, path, sha string, noCommit bool) (string, e
 	return out, err
 }
 
-// Revert 回滚提交。
-func Revert(ctx context.Context, path, sha string, noCommit bool) (string, error) {
-	if !isRevSpec(sha) {
-		if err := ValidateName(sha); err != nil {
-			return "", err
-		}
-	}
+// Revert 回滚提交。mainline>0 时对合并提交加 -m <n>（原项目默认 -m 1）。
+func Revert(ctx context.Context, path, sha string, noCommit bool, mainline int) (string, error) {
+	if !isRevSpec(sha) { if err := ValidateName(sha); err != nil { return "", err } }
 	args := []string{"revert", "--no-edit"}
-	if noCommit {
-		args = append(args, "-n")
-	}
+	if noCommit { args = append(args, "-n") }
+	if mainline > 0 { args = append(args, "-m", strconv.Itoa(mainline)) }
 	args = append(args, sha)
 	out, _, err := Run(ctx, path, args...)
 	return out, err

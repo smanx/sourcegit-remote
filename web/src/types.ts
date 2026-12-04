@@ -189,6 +189,7 @@ export interface Preferences {
   aiKey: string
   aiModel: string
   aiPrompt: string
+  themeOverrides: string
 }
 
 export interface CommitSignInfo {

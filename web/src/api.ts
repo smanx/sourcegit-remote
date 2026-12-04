@@ -48,6 +48,18 @@ export const api = {
   login: (password: string) => request<{ ok: boolean }>('/api/login', { method: 'POST', body: body({ password }) }),
   logout: () => request<{ ok: boolean }>('/api/logout', { method: 'POST' }),
   version: () => request<{ version: string; git: string }>('/api/version'),
+  initRepo: (path: string, bare = false) => request<{ path: string }>('/api/init', { method: 'POST', body: body({ path, bare }) }),
+  globalConfig: () => request<Record<string, string>>('/api/config/global'),
+  setGlobalConfig: (key: string, value: string) => request<{ ok: boolean }>('/api/config/global', { method: 'PUT', body: body({ key, value }) }),
+  gc: (id: string) => request(`/api/repos/${id}/gc`, { method: 'POST' }),
+  removeFiles: (id: string, files: string[], cached = false) => request(`/api/repos/${id}/remove`, { method: 'POST', body: body({ files, cached }) }),
+  moveFile: (id: string, oldPath: string, newPath: string, force = false) => request(`/api/repos/${id}/move`, { method: 'POST', body: body({ old: oldPath, new: newPath, force }) }),
+  restoreFromRev: (id: string, rev: string, files: string[]) => request(`/api/repos/${id}/restore-rev`, { method: 'POST', body: body({ rev, files }) }),
+  mergeBase: (id: string, rev1: string, rev2: string) => request<{ sha: string }>(`/api/repos/${id}/merge-base?rev1=${encodeURIComponent(rev1)}&rev2=${encodeURIComponent(rev2)}`),
+  isAncestor: (id: string, rev1: string, rev2: string) => request<{ result: boolean }>(`/api/repos/${id}/is-ancestor?rev1=${encodeURIComponent(rev1)}&rev2=${encodeURIComponent(rev2)}`),
+  branchExists: (id: string, remote: string, branch: string) => request<{ exists: boolean }>(`/api/repos/${id}/branch-exists?remote=${encodeURIComponent(remote)}&branch=${encodeURIComponent(branch)}`),
+  authors: (id: string) => request<string[]>(`/api/repos/${id}/authors`),
+  addToGitignore: (id: string, patterns: string[], localOnly = false) => request(`/api/repos/${id}/gitignore`, { method: 'POST', body: body({ patterns, localOnly }) }),
 
   repos: () => request<Repo[]>('/api/repos'),
   addRepo: (path: string, name?: string) => request<Repo>('/api/repos', { method: 'POST', body: body({ path, name }) }),
@@ -97,8 +109,8 @@ export const api = {
     params.paths?.forEach(p => q.append('path', p))
     return request<DiffResult>(`/api/repos/${id}/diff?${q}`)
   },
-  blame: (id: string, path: string, rev?: string) =>
-    request<BlameLine[]>(`/api/repos/${id}/blame?path=${encodeURIComponent(path)}&rev=${encodeURIComponent(rev || '')}`),
+  blame: (id: string, path: string, rev?: string, ignoreWhitespace = false) =>
+    request<BlameLine[]>(`/api/repos/${id}/blame?path=${encodeURIComponent(path)}&rev=${encodeURIComponent(rev || '')}&ignoreWhitespace=${ignoreWhitespace ? 1 : 0}`),
   branches: (id: string) => request<Branch[]>(`/api/repos/${id}/branches`),
   tags: (id: string) => request<Tag[]>(`/api/repos/${id}/tags`),
   remotes: (id: string) => request<Remote[]>(`/api/repos/${id}/remotes`),
@@ -145,6 +157,7 @@ export const api = {
   submoduleRemove: (id: string, name: string) => request(`/api/repos/${id}/submodules?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   submoduleSetURL: (id: string, name: string, url: string) =>
     request(`/api/repos/${id}/submodules/url`, { method: 'PATCH', body: body({ name, url }) }),
+  submoduleDeinit: (id: string, name: string, force = false) => request(`/api/repos/${id}/submodules/deinit?name=${encodeURIComponent(name)}&force=${force ? 1 : 0}`, { method: 'POST' }),
   submoduleSetBranch: (id: string, name: string, branch: string) =>
     request(`/api/repos/${id}/submodules/branch`, { method: 'PATCH', body: body({ name, branch }) }),
   worktrees: (id: string) => request<{ path: string; head: string; branch: string; bare: boolean; detached: boolean; locked: boolean }[]>(`/api/repos/${id}/worktrees`),
@@ -172,8 +185,8 @@ export const api = {
   mergeContinue: (id: string) => request(`/api/repos/${id}/merge/continue`, { method: 'POST' }),
   cherryPick: (id: string, sha: string, noCommit = false) =>
     request<{ output: string }>(`/api/repos/${id}/cherry-pick`, { method: 'POST', body: body({ sha, noCommit }) }),
-  revert: (id: string, sha: string, noCommit = false) =>
-    request<{ output: string }>(`/api/repos/${id}/revert`, { method: 'POST', body: body({ sha, noCommit }) }),
+  revert: (id: string, sha: string, noCommit = false, mainline = 1) =>
+    request<{ output: string }>(`/api/repos/${id}/revert`, { method: 'POST', body: body({ sha, noCommit, mainline }) }),
   sequence: (id: string, kind: string, action: string) =>
     request(`/api/repos/${id}/sequence`, { method: 'POST', body: body({ kind, action }) }),
   reset: (id: string, rev: string, mode: string) =>
@@ -196,7 +209,7 @@ export const api = {
   audit: () => request<{ time: string; action: string; target: string; detail: string; user: string }[]>('/api/audit'),
   preferences: () => request<Preferences>('/api/preferences'),
   savePreferences: (p: Preferences) => request('/api/preferences', { method: 'PUT', body: body(p) }),
-  aiCommitMessage: (diff: string) => request<{ message: string }>('/api/ai/commit-message', { method: 'POST', body: body({ diff }) }),
+  aiCommitMessage: (diff: string, repoId?: string, changes?: string) => request<{ message: string }>('/api/ai/commit-message', { method: 'POST', body: body({ diff, repoId, changes }) }),
   am: (id: string, req: any) => request(`/api/repos/${id}/am`, { method: 'POST', body: body(req) }),
   formatPatch: (id: string, rev: string, output: string) => request(`/api/repos/${id}/format-patch`, { method: 'POST', body: body({ rev, value: output }) }),
   savePatch: (id: string, output: string, staged: boolean, paths?: string[]) => request(`/api/repos/${id}/save-patch`, { method: 'POST', body: body({ value: output, action: staged ? 'staged' : 'unstaged', paths }) }),

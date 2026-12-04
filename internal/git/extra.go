@@ -126,12 +126,29 @@ func ConfigSet(ctx context.Context, path, key, value string, global bool) error 
 func ConfigList(ctx context.Context, path string) (map[string]string, error) {
 	out, _, err := Run(ctx, path, "config", "-l")
 	if err != nil { return nil, err }
+	return parseConfig(out), nil
+}
+
+// GlobalConfigList 返回全局 git config（--global），用于设置页读取 user.name/user.email 等。
+// 没有 ~/.gitconfig 时 git 会报错，此时视为空配置（而非错误）。
+func GlobalConfigList(ctx context.Context) (map[string]string, error) {
+	out, stderr, err := Run(ctx, "", "config", "--global", "-l")
+	if err != nil {
+		if strings.Contains(stderr, "unable to read config file") || strings.Contains(stderr, "No such file") {
+			return map[string]string{}, nil
+		}
+		return nil, err
+	}
+	return parseConfig(out), nil
+}
+
+func parseConfig(out string) map[string]string {
 	result := map[string]string{}
 	for _, line := range SplitLines(out) {
 		parts := strings.SplitN(line, "=", 2)
 		if len(parts) == 2 { result[parts[0]] = parts[1] }
 	}
-	return result, nil
+	return result
 }
 
 // ---------- Assume Unchanged ----------

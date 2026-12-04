@@ -138,8 +138,16 @@ export default function FilterPanel({ repo, branches, tags, remotes, submodules,
     { label: '拉取 Pull', icon: 'Pull', run: () => run(() => api.pull(repo.id, { remote: r.name }), '已拉取') },
     { label: '推送 Push', icon: 'Push', run: () => run(() => api.push(repo.id, { remote: r.name }), '已推送') },
     { label: '清理已删除分支 (Prune)', icon: 'Clean', run: () => run(() => api.remotePrune(repo.id, r.name), '已清理') },
+    { label: '抓取到新分支 (Fetch Into)...', icon: 'Fetch', run: () => {
+      const rb = prompt('远程分支名', 'main')
+      if (rb) { const lb = prompt('本地分支名', rb) || rb; run(() => api.fetchInto(repo.id, r.name, rb, lb), '已抓取') }
+    } },
     { separator: true },
     { label: '编辑地址...', icon: 'Edit', run: () => openModal('remoteEdit', { name: r.name, value: r.url }) },
+    { label: '设置 Push URL...', icon: 'Remote', run: () => {
+      const u = prompt('Push URL（留空则清除）', r.pushURL || '')
+      if (u !== null) run(() => api.remoteSetURL(repo.id, r.name, u, true, u === ''), '已设置')
+    } },
     { label: '重命名...', icon: 'Rename', run: () => {
       const n = prompt('新远程名', r.name)
       if (n) run(() => api.remoteRename(repo.id, r.name, n), '已重命名')

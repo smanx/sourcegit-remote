@@ -161,12 +161,13 @@ export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenB
     items.push(
       { separator: true },
       { label: 'Git Ignore', icon: 'GitIgnore', submenu: [
-        { label: '忽略此文件', run: () => toast.push('请编辑 .gitignore 添加此文件', 'info') },
+        { label: '忽略此文件', run: () => run(() => api.addToGitignore(repo.id, [e.path]), '已加入 .gitignore') },
+        { label: '忽略此文件（仅本地）', run: () => run(() => api.addToGitignore(repo.id, [e.path], true), '已加入本地排除') },
         ...(ext ? [
-          { label: `忽略所有 *${ext} 文件`, run: () => toast.push(`请编辑 .gitignore 添加 *.${ext}`, 'info') },
-          ...(dir ? [{ label: `忽略 ${dir} 目录下所有 *${ext} 文件`, run: () => toast.push('请编辑 .gitignore', 'info') }] : []),
+          { label: `忽略所有 *${ext} 文件`, run: () => run(() => api.addToGitignore(repo.id, [`*${ext}`]), '已加入 .gitignore') },
+          ...(dir ? [{ label: `忽略 ${dir} 目录下所有 *${ext} 文件`, run: () => run(() => api.addToGitignore(repo.id, [`${dir}/*${ext}`]), '已加入 .gitignore') }] : []),
         ] : []),
-        ...(dir ? [{ label: `忽略 ${dir} 目录下所有未跟踪文件`, run: () => toast.push('请编辑 .gitignore', 'info') }] : []),
+        ...(dir ? [{ label: `忽略 ${dir} 目录下所有未跟踪文件`, run: () => run(() => api.addToGitignore(repo.id, [`${dir}/`]), '已加入 .gitignore') }] : []),
       ] },
       { label: 'Git LFS', icon: 'LFS', submenu: [
         { label: '跟踪此文件 (Track)', run: () => run(() => api.lfs(repo.id, 'track', undefined, e.path), '已跟踪') },
@@ -336,7 +337,7 @@ export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenB
           <div className="pane-head"><span>差异</span><div className="spacer" /><span className="dim">双击文件查看</span></div>
           <div className="list">
             {preview && preview.length > 0
-              ? <DiffView files={preview} onBlame={p => onOpenBlame(p)}
+              ? <DiffView files={preview} repoId={repo.id} oldRev="HEAD" newRev="WORKTREE" onBlame={p => onOpenBlame(p)}
                   onApplyPatch={async (patch, reverse) => {
                     await run(() => api.applyPatch(repo.id, patch, reverse, false), reverse ? '已还原所选行' : '已应用所选行')
                   }} />
@@ -353,6 +354,17 @@ export default function StatusView({ repo, status, onChange, onOpenDiff, onOpenB
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
           <button className="btn sm" onClick={() => setTemplateOpen(true)}><Icon name="Menu" size={12} /> 模板</button>
           <button className="btn sm" onClick={() => setMessage(prev => `feat: ${prev}`)}><Icon name="CommitMessageGenerator" size={12} /> 约定式提交</button>
+          <button className="btn sm" disabled={busy || (staged.length === 0 && !amend)} title="用 AI 分析暂存的改动生成提交信息" onClick={async () => {
+            setBusy(true)
+            try {
+              const d = await api.diff(repo.id, { kind: 'staged' })
+              const diffText = (d.files || []).map((f: any) => (f.hunks || []).map((h: any) => h.lines.map((l: any) => (l.kind === 'add' ? '+' : l.kind === 'del' ? '-' : ' ') + l.content).join('\n')).join('\n')).join('\n').slice(0, 30000)
+              const changes = staged.map(e => `${e.index} ${e.path}`).join('\n')
+              const r = await api.aiCommitMessage(diffText, repo.id, changes)
+              setMessage(r.message)
+              toast.push('已生成提交信息', 'success')
+            } catch (e) { toast.error(e) } finally { setBusy(false) }
+          }}><Icon name="AIAssist" size={12} /> AI 生成</button>
           <div className="spacer" />
           <label className="checkbox"><input type="checkbox" checked={signOff} onChange={e => setSignOff(e.target.checked)} />SignOff</label>
           <label className="checkbox"><input type="checkbox" checked={noVerify} onChange={e => setNoVerify(e.target.checked)} />NoVerify</label>

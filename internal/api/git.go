@@ -103,7 +103,7 @@ func (s *Server) repoBlame(c *gin.Context) {
 		badRequest(c, "缺少 path 参数")
 		return
 	}
-	lines, err := git.Blame(c.Request.Context(), repo.AbsPath, c.Query("rev"), p)
+	lines, err := git.Blame(c.Request.Context(), repo.AbsPath, c.Query("rev"), p, c.Query("ignoreWhitespace") == "1")
 	if err != nil {
 		internalError(c, err)
 		return
@@ -222,7 +222,24 @@ func (s *Server) fileContent(c *gin.Context) {
 		c.Data(http.StatusOK, "text/plain; charset=utf-8", content)
 		return
 	}
+	if mime := imageMIME(ext); mime != "" {
+		c.Data(http.StatusOK, mime, content)
+		return
+	}
 	c.Data(http.StatusOK, "application/octet-stream", content)
+}
+
+func imageMIME(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".png": return "image/png"
+	case ".jpg", ".jpeg": return "image/jpeg"
+	case ".gif": return "image/gif"
+	case ".webp": return "image/webp"
+	case ".bmp": return "image/bmp"
+	case ".svg": return "image/svg+xml"
+	case ".ico": return "image/x-icon"
+	}
+	return ""
 }
 
 // writeFile 写入工作区文件（用于冲突编辑器）。
@@ -650,8 +667,10 @@ func (s *Server) mergeContinue(c *gin.Context) {
 }
 
 type cherryPickRequest struct {
-	SHA      string `json:"sha" binding:"required"`
-	NoCommit bool   `json:"noCommit"`
+	SHA       string `json:"sha" binding:"required"`
+	NoCommit  bool   `json:"noCommit"`
+	Mainline  int    `json:"mainline"`
+	KeepRedundant bool `json:"keepRedundant"`
 }
 
 func (s *Server) cherryPick(c *gin.Context) {
@@ -687,7 +706,7 @@ func (s *Server) revert(c *gin.Context) {
 	}
 	unlock := s.Locks.Lock(repo.ID)
 	defer unlock()
-	out, err := git.Revert(c.Request.Context(), repo.AbsPath, req.SHA, req.NoCommit)
+	out, err := git.Revert(c.Request.Context(), repo.AbsPath, req.SHA, req.NoCommit, req.Mainline)
 	if err != nil {
 		internalError(c, fmt.Errorf("%s\n%s", err.Error(), out))
 		return

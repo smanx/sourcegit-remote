@@ -35,12 +35,26 @@ export default function SettingsView({ version, theme, onThemeChange, onLanguage
   const [busy, setBusy] = useState(false)
   const [aiDiff, setAiDiff] = useState('')
   const [aiResult, setAiResult] = useState('')
+  const [gitIdentity, setGitIdentity] = useState<{ userName: string; email: string; signingKey: string }>({ userName: '', email: '', signingKey: '' })
 
   useEffect(() => {
     api.preferences().then(setPrefs).catch(toast.error)
     api.credentials().then(setCreds).catch(() => {})
     api.audit().then(setAudit).catch(() => {})
+    api.globalConfig().then(cfg => setGitIdentity({
+      userName: cfg['user.name'] || '', email: cfg['user.email'] || '', signingKey: cfg['user.signingkey'] || '',
+    })).catch(() => {})
   }, [toast])
+
+  const saveGitConfig = async () => {
+    setBusy(true)
+    try {
+      await api.setGlobalConfig('user.name', gitIdentity.userName)
+      await api.setGlobalConfig('user.email', gitIdentity.email)
+      await api.setGlobalConfig('user.signingkey', gitIdentity.signingKey)
+      toast.push('Git 身份配置已保存', 'success')
+    } catch (e) { toast.error(e) } finally { setBusy(false) }
+  }
 
   const update = (patch: Partial<Preferences>) => setPrefs(p => p ? { ...p, ...patch } : p)
 
@@ -105,13 +119,16 @@ export default function SettingsView({ version, theme, onThemeChange, onLanguage
               <option value="dark">深色</option><option value="light">浅色</option>
             </select></Field>
             <Field label="字号"><input className="txt" type="number" value={prefs.fontSize} onChange={e => update({ fontSize: +e.target.value })} /></Field>
-            <Field label="主题覆盖" hint="高级：Graph 颜色、强调色等"><input className="txt" value="" placeholder="暂未实现" readOnly /></Field>
+            <Field label="主题覆盖 JSON" hint='高级：覆盖 CSS 变量，如 {"--accent":"#e81123","--green":"#4ec9b0"}；保存后刷新生效'>
+              <textarea className="txt" rows={4} value={prefs.themeOverrides || ''} onChange={e => update({ themeOverrides: e.target.value })} placeholder='{"--accent":"#0078d4"}' />
+            </Field>
           </>}
 
           {tab === 'git' && <>
             <Field label="Git 可执行文件路径"><input className="txt" value={prefs.gitPath} onChange={e => update({ gitPath: e.target.value })} /></Field>
-            <Field label="用户名称"><input className="txt" value="" placeholder="从 git config 读取" readOnly /></Field>
-            <Field label="用户邮箱"><input className="txt" value="" placeholder="从 git config 读取" readOnly /></Field>
+            <Field label="用户名称 (user.name)"><input className="txt" value={gitIdentity.userName} onChange={e => setGitIdentity({ ...gitIdentity, userName: e.target.value })} placeholder="全局 git config" /></Field>
+            <Field label="用户邮箱 (user.email)"><input className="txt" value={gitIdentity.email} onChange={e => setGitIdentity({ ...gitIdentity, email: e.target.value })} placeholder="全局 git config" /></Field>
+            <button className="btn sm" style={{ alignSelf: 'flex-start', marginBottom: 12 }} disabled={busy} onClick={saveGitConfig}>保存 Git 身份</button>
             <Field label="CRLF 模式"><select className="txt" value={prefs.crlfMode} onChange={e => update({ crlfMode: e.target.value })}>
               <option value="auto">自动</option><option value="true">提交时转换 CRLF → LF</option><option value="false">不转换</option>
             </select></Field>
@@ -122,7 +139,8 @@ export default function SettingsView({ version, theme, onThemeChange, onLanguage
             <Field label="GPG 格式"><select className="txt" value={prefs.gpgFormat} onChange={e => update({ gpgFormat: e.target.value })}>
               <option value="openpgp">OpenPGP</option><option value="ssh">SSH</option><option value="x509">X.509</option>
             </select></Field>
-            <Field label="签名密钥"><input className="txt" placeholder="user.signingkey" readOnly /></Field>
+            <Field label="签名密钥 (user.signingkey)"><input className="txt" value={gitIdentity.signingKey} onChange={e => setGitIdentity({ ...gitIdentity, signingKey: e.target.value })} placeholder="全局 git config" /></Field>
+            <button className="btn sm" style={{ alignSelf: 'flex-start', marginBottom: 12 }} disabled={busy} onClick={saveGitConfig}>保存签名密钥</button>
             <label className="checkbox"><input type="checkbox" checked={prefs.signCommit} onChange={e => update({ signCommit: e.target.checked })} />默认对提交签名</label>
           </>}
 

@@ -212,12 +212,25 @@
 
 以下功能技术上可行，但投入产出比低，本轮不对齐：
 
-| 功能 | 推迟理由 |
-| ---- | -------- |
-| AI tool-calling 循环 | 当前单轮生成已可用；多轮 function calling 需模型支持且接口复杂 |
-| 图片 Diff 四模式 | 需实现 Swipe/Blend/Difference 的 Canvas 渲染，工作量大、使用频率低 |
-| 十六进制查看器 | 二进制 diff 场景较少 |
-| 主题覆盖 JSON | 现有深浅主题已满足多数场景 |
-| 自定义动作执行 | 涉及外部命令执行，Web 安全边界复杂 |
-| SSH Key 生成器 | 浏览器下发私钥有安全风险，服务端生成亦需谨慎 |
+| 功能 | 状态 |
+| ---- | ---- |
+| AI tool-calling 循环 | ✅ 已补齐：后端 `/api/ai/commit-message` 支持 `GetDetailChangesInFile` 工具多轮循环，工作区加「AI 生成」按钮 |
+| 图片 Diff 四模式 | ✅ 已补齐：`ImageDiffView.tsx` 并排/滑动/混合/差异四模式，后端图片 MIME 正确返回 |
+| 十六进制查看器 | ✅ 已补齐：`BinaryFileViewer.tsx` 读字节渲染 hex + GotoAddress + 翻页 |
+| 主题覆盖 JSON | ✅ 已补齐：设置页可编辑 JSON，App 注入 CSS 变量 |
+| 自定义动作执行 | ⚠️ 仍推迟：涉及服务端执行外部命令，Web 安全边界复杂 |
+| SSH Key 生成器 | 🚫 舍弃：浏览器下发私钥有安全风险 |
+| Git 全局 config 读写 | ✅ 已补齐：`/api/config/global` + 设置页用户名/邮箱/签名密钥接线 |
+| Init/GC/Remove/Move/从 rev 恢复文件 | ✅ 已补齐：新增 `git/actions.go` + 对应 API |
+| MergeBase/IsAncestor/远程分支存在性/作者列表 | ✅ 已补齐：后端命令 + API |
+| AddToIgnore 真实写入 | ✅ 已补齐：`/api/repos/:id/gitignore` 写入 .gitignore 或 .git/info/exclude |
+| SubmoduleDeinit | ✅ 已补齐：`/api/repos/:id/submodules/deinit` + 右键菜单接线 |
+| FetchInto / Push URL 前端入口 | ✅ 已补齐：远程右键菜单 |
+| 命令日志面板 | ✅ 已补齐：TopToolbar「命令日志」按钮 + 命令面板入口，Modal 展示 audit |
+| Blame 行号/忽略空白/版本导航 | ✅ 已补齐：行号、-w、上一版本/跳到提交 |
+
+## 十、第二批对齐（2026-12-04）
+
+对照原项目源码逐项核对命令层（91 个 Commands）与 UI 层（150 个 Views）后补齐上述功能。
+仍明确推迟：自定义动作的服务端执行沙箱、SSH Key 生成器；Web 架构不适用：外部工具集成、单实例 IPC、自更新、原生窗口。
 

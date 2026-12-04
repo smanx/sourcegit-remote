@@ -159,8 +159,16 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
     } },
     { label: '拉取(fetch)更新', icon: 'Fetch', run: () => run(() => api.fetch(repo.id, { remote: r.name }), '已获取') },
     { label: '清理远程已删除分支', icon: 'Clean', run: () => run(() => api.remotePrune(repo.id, r.name), '已清理') },
+    { label: '抓取到新分支 (Fetch Into)...', icon: 'Fetch', run: () => {
+      const rb = prompt('远程分支名', 'main')
+      if (rb) { const lb = prompt('本地分支名', rb) || rb; run(() => api.fetchInto(repo.id, r.name, rb, lb), '已抓取') }
+    } },
     { separator: true },
     { label: '编辑...', icon: 'Edit', run: () => openModal('remoteEdit', { name: r.name, value: r.url }) },
+    { label: '设置 Push URL...', icon: 'Remote', run: () => {
+      const u = prompt('Push URL（留空则清除）', r.pushURL || '')
+      if (u !== null) run(() => api.remoteSetURL(repo.id, r.name, u, true, u === ''), '已设置')
+    } },
     { label: '重命名...', icon: 'Rename', run: () => {
       const n = prompt('新远程名', r.name)
       if (n) run(() => api.remoteRename(repo.id, r.name, n), '已重命名')
@@ -181,7 +189,7 @@ export default function BranchesView({ repo, initialTab = 'branches', onRefresh 
       const b = prompt('分支名', 'main')
       if (b) run(() => api.submoduleSetBranch(repo.id, s.path, b), '已修改')
     } },
-    { label: '取消初始化', icon: 'Undo', run: () => toast.push('请通过高级工具执行 deinit', 'info') },
+    { label: '取消初始化 (deinit)...', icon: 'Undo', run: () => confirm('取消初始化子模块', `取消初始化 ${s.path}？`, '取消初始化', true).then(ok => { if (ok) run(() => api.submoduleDeinit(repo.id, s.path, true), '已取消初始化') }) },
     { label: '删除', icon: 'Clear', danger: true, run: () => confirm('删除子模块', `删除 ${s.path}？`, '删除', true).then(ok => { if (ok) run(() => api.submoduleRemove(repo.id, s.path), '已删除') }) },
     { separator: true },
     { label: '复制 SHA', icon: 'Copy', run: () => navigator.clipboard?.writeText(s.hash) },

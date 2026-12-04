@@ -95,6 +95,27 @@ func (s *Server) configList(c *gin.Context) {
 	writeJSON(c, http.StatusOK, cfg)
 }
 
+// globalConfigList 读取全局 git config（设置页用户身份等）。
+func (s *Server) globalConfigList(c *gin.Context) {
+	cfg, err := git.GlobalConfigList(c.Request.Context())
+	if err != nil { internalError(c, err); return }
+	writeJSON(c, http.StatusOK, cfg)
+}
+
+// globalConfigSet 写入/删除全局 git config 键值。
+func (s *Server) globalConfigSet(c *gin.Context) {
+	var req struct {
+		Key   string `json:"key" binding:"required"`
+		Value string `json:"value"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil { badRequest(c, "请求格式错误"); return }
+	if err := git.ConfigSet(c.Request.Context(), "", req.Key, req.Value, true); err != nil {
+		internalError(c, err); return
+	}
+	s.audit(c, "config.global.set", "", req.Key)
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
 func (s *Server) configSet(c *gin.Context) {
 	repo, ok := s.repoOr404(c); if !ok { return }
 	var req struct { Key string `json:"key" binding:"required"`; Value string `json:"value"` }

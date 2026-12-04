@@ -20,6 +20,7 @@ export default function FileHistoryView({ repo, path }: Props) {
   const [versions, setVersions] = useState<FileVersion[]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [diff, setDiff] = useState<any[]>([])
+  const [diffRevs, setDiffRevs] = useState<{ old: string; new: string }>({ old: 'HEAD^', new: 'HEAD' })
   const [loading, setLoading] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number; items: any[] } | null>(null)
 
@@ -35,6 +36,7 @@ export default function FileHistoryView({ repo, path }: Props) {
     if (selected === null || !versions[selected]) return
     const v = versions[selected]
     const rev1 = v.hasParent ? `${v.sha}^` : '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+    setDiffRevs({ old: rev1, new: v.sha })
     api.diff(repo.id, { kind: 'compare', rev: rev1, rev2: v.sha, paths: [v.path || path] })
       .then(r => setDiff(r.files)).catch(() => setDiff([]))
   }, [selected, versions, repo.id, path])
@@ -73,7 +75,7 @@ export default function FileHistoryView({ repo, path }: Props) {
         </div>
         <div className="pane" style={{ flex: 1 }}>
           <div className="pane-head"><span className="mono">{selected !== null ? `${shortSha(versions[selected]?.sha || '')} 的差异` : '差异'}</span></div>
-          <div className="list">{diff.length > 0 ? <DiffView files={diff} /> : <Empty text="选择版本查看差异" />}</div>
+          <div className="list">{diff.length > 0 ? <DiffView files={diff} repoId={repo.id} oldRev={diffRevs.old} newRev={diffRevs.new} /> : <Empty text="选择版本查看差异" />}</div>
         </div>
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

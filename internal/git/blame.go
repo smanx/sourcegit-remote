@@ -9,18 +9,15 @@ import (
 	"sourcegit-remote/internal/model"
 )
 
-// Blame 返回文件的逐行归属。
-func Blame(ctx context.Context, path, rev, filePath string) ([]model.BlameLine, error) {
-	if err := ValidatePath(filePath); err != nil {
-		return nil, err
-	}
-	if rev == "" {
-		rev = "HEAD"
-	}
-	out, _, err := Run(ctx, path, "blame", "--line-porcelain", rev, "--", filePath)
-	if err != nil {
-		return nil, err
-	}
+// Blame 返回文件的逐行归属。ignoreWhitespace 对应原项目 -w（忽略空白变化）。
+func Blame(ctx context.Context, path, rev, filePath string, ignoreWhitespace bool) ([]model.BlameLine, error) {
+	if err := ValidatePath(filePath); err != nil { return nil, err }
+	if rev == "" { rev = "HEAD" }
+	args := []string{"blame", "--line-porcelain"}
+	if ignoreWhitespace { args = append(args, "-w") }
+	args = append(args, rev, "--", filePath)
+	out, _, err := Run(ctx, path, args...)
+	if err != nil { return nil, err }
 	return ParseBlame(out), nil
 }
 

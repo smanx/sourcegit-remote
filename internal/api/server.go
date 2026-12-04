@@ -81,6 +81,9 @@ func (s *Server) Router() *gin.Engine {
 		api.GET("/preferences", s.getPreferences)
 		api.PUT("/preferences", s.putPreferences)
 		api.POST("/ai/commit-message", s.aiCommitMessage)
+		api.GET("/config/global", s.globalConfigList)
+		api.PUT("/config/global", s.globalConfigSet)
+		api.POST("/init", s.initRepo)
 
 		repos := api.Group("/repos")
 		{
@@ -101,6 +104,7 @@ func (s *Server) Router() *gin.Engine {
 		repos.DELETE("/:id/submodules", s.submoduleRemove)
 		repos.PATCH("/:id/submodules/url", s.submoduleSetURL)
 		repos.PATCH("/:id/submodules/branch", s.submoduleSetBranch)
+		repos.POST("/:id/submodules/deinit", s.submoduleDeinit)
 
 			repos.GET("/:id/status", s.repoStatus)
 			repos.GET("/:id/log", s.repoLog)
@@ -148,6 +152,15 @@ func (s *Server) Router() *gin.Engine {
 			repos.DELETE("/:id/remote-branch", s.deleteRemoteBranch)
 			repos.GET("/:id/compare", s.compareChanges)
 			repos.GET("/:id/compare/commits", s.compareCommits)
+			repos.POST("/:id/gc", s.gcRepo)
+			repos.POST("/:id/remove", s.removeFiles)
+			repos.POST("/:id/move", s.moveFile)
+			repos.POST("/:id/restore-rev", s.restoreFromRevision)
+			repos.GET("/:id/merge-base", s.mergeBase)
+			repos.GET("/:id/is-ancestor", s.isAncestor)
+			repos.GET("/:id/branch-exists", s.branchExistsOnRemote)
+			repos.GET("/:id/authors", s.authors)
+			repos.POST("/:id/gitignore", s.addToGitignore)
 
 			repos.POST("/:id/stage", s.stage)
 			repos.POST("/:id/unstage", s.unstage)
