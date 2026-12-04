@@ -82,21 +82,34 @@ jobs:
           name: web-dist
           path: webembed/dist/
 
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then
+            echo "value=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=dev-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build binary
         env:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
           CGO_ENABLED: '0'
+          VERSION: ${{ steps.ver.outputs.value }}
         run: |
           binary="${APP_NAME}"
           if [ "$GOOS" = "windows" ]; then binary="${binary}.exe"; fi
           mkdir -p dist
           go build -trimpath -ldflags="-s -w" -o "dist/${binary}" ./cmd/server
           cd dist
+          archive="${APP_NAME}-${VERSION}-${{ matrix.artifact }}"
           if [ "$GOOS" = "windows" ]; then
-            zip -q "${APP_NAME}-${{ matrix.artifact }}.zip" "${binary}"
+            zip -q "${archive}.zip" "${binary}"
           else
-            tar -czf "${APP_NAME}-${{ matrix.artifact }}.tar.gz" "${binary}"
+            tar -czf "${archive}.tar.gz" "${binary}"
           fi
 
       - uses: actions/upload-artifact@v4
@@ -203,9 +216,9 @@ jobs:
             ### Binaries
             | Platform | File |
             | -------- | ---- |
-            | Linux amd64 | `sourcegit-remote-linux-amd64.tar.gz` |
-            | Linux arm64 | `sourcegit-remote-linux-arm64.tar.gz` |
-            | Windows amd64 | `sourcegit-remote-windows-amd64.zip` |
-            | Windows arm64 | `sourcegit-remote-windows-arm64.zip` |
-            | macOS amd64 | `sourcegit-remote-macos-amd64.tar.gz` |
-            | macOS arm64 | `sourcegit-remote-macos-arm64.tar.gz` |
+            | Linux amd64 | `sourcegit-remote-${{ steps.ver.outputs.value }}-linux-amd64.tar.gz` |
+            | Linux arm64 | `sourcegit-remote-${{ steps.ver.outputs.value }}-linux-arm64.tar.gz` |
+            | Windows amd64 | `sourcegit-remote-${{ steps.ver.outputs.value }}-windows-amd64.zip` |
+            | Windows arm64 | `sourcegit-remote-${{ steps.ver.outputs.value }}-windows-arm64.zip` |
+            | macOS amd64 | `sourcegit-remote-${{ steps.ver.outputs.value }}-macos-amd64.tar.gz` |
+            | macOS arm64 | `sourcegit-remote-${{ steps.ver.outputs.value }}-macos-arm64.tar.gz` |
